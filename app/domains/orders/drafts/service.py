@@ -1,8 +1,6 @@
 """Draft + submission business logic (FR-1, FR-4.1, FR-5, FR-10, FR-11, FR-12). No HTTP here."""
 import asyncio
 import contextlib
-import secrets
-import time
 from datetime import timedelta
 from decimal import Decimal
 from typing import Literal
@@ -12,35 +10,19 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config_schema import SystemConfig
 from app.domains.administration.audit import record_audit
-from app.domains.orders.models import Draft, DraftItem, DraftTombstone, Order, OrderItem
-from app.domains.orders.validation import (
-    line_price,
-    merge_settings,
-    raise_if,
-    validate_settings,
-)
+from app.domains.orders.drafts.models import Draft, DraftItem, DraftTombstone
+from app.domains.orders.orders.models import Order, OrderItem
+from app.domains.orders.orders.views import order_view
+from app.domains.orders.drafts.validation import (line_price, merge_settings, raise_if, validate_settings)
 from app.infrastructure.document_processing.inspector import count_pages, detect_type
 from app.infrastructure.storage.local import LocalFileStorage
-from app.shared.enums import (
-    AuditAction,
-    CodeStatus,
-    OrderStatus,
-    PaymentMethod,
-    PaymentStatus,
-)
+from app.shared.enums import AuditAction, CodeStatus, OrderStatus, PaymentMethod, PaymentStatus
 from app.shared.exceptions import AppError, FieldError
 from app.shared.print_settings import PrintSettings
 from app.shared.responses import iso, money
-from app.shared.utils import (
-    generate_pickup_code,
-    generate_token,
-    hash_pin,
-    hash_token,
-    new_id,
-    sanitize_filename,
-    utcnow,
-    verify_token,
-)
+from app.shared.utils import (generate_pickup_code, generate_token, hash_pin, hash_token, new_id,
+                              sanitize_filename, utcnow, verify_token)
+import secrets
 
 
 class DraftService:
@@ -293,11 +275,12 @@ class DraftService:
                       contact_name=contact.get("name"), contact_phone=contact.get("phone"),
                       recovery_pin_hash=hash_pin(recovery_pin) if recovery_pin else None,
                       owner_user_id=owner_user_id, currency=cfg.pricing.currency, total=total,
-                      created_at=now, retention_expires_at=now + timedelta(hours=cfg.retention.retention_hours))
+                      created_at=now, updated_at=now,
+                      retention_expires_at=now + timedelta(hours=cfg.retention.retention_hours))
         order_items = [OrderItem(id=it.id, order_id=order.id, position=it.position, storage_id=it.storage_id,
                                  original_filename=it.original_filename, size_bytes=it.size_bytes,
-                                 page_count=it.page_count, page_count_source=it.page_count_source,
-                                 settings=dict(it.settings), line_price=price, printed=False)
+                                 detected_type=it.detected_type, page_count=it.page_count,
+                                 page_count_source=it.page_count_source, settings=dict(it.settings), line_price=price, printed=False)
                        for it, price in lines]
         moved: list[str] = []
         try:
@@ -320,14 +303,8 @@ class DraftService:
                 with contextlib.suppress(Exception):
                     await self.storage.demote(sid)
             raise
-        return {"order": {
-                    "order_id": order.id, "status": order.status, "payment_status": order.payment_status,
-                    "created_at": iso(order.created_at), "retention_expires_at": iso(order.retention_expires_at),
-                    "items": [{"item_id": o.id, "position": o.position, "original_filename": o.original_filename,
-                               "page_count": o.page_count, "settings": o.settings,
-                               "line_price": money(o.line_price), "printed": False} for o in order_items],
-                    "pricing": {"currency": order.currency, "total": money(total)}},
-                "pickup_code": code, "status_token": status_token, "status_url": f"/status/{status_token}"}
+        return {"order": order_view(order, order_items), "pickup_code": code,
+                "status_token": status_token, "status_url": f"/status/{status_token}"}
 
     # ------------------------------------------------------------------ maintenance
     async def purge_expired(self) -> int:
@@ -340,15 +317,3 @@ class DraftService:
             DraftTombstone.created_at < now - timedelta(days=7)))
         await self.session.commit()
         return len(drafts)
-
-    async def sweep_orphans(self, grace_seconds: int) -> int:
-        """FR-11.15: delete any stored/staged file with no DB record (older than the grace period)."""
-        known = {"staging": set((await self.session.scalars(select(DraftItem.storage_id))).all()),
-                 "orders": set((await self.session.scalars(select(OrderItem.storage_id))).all())}
-        removed, now = 0, time.time()
-        for area, ids in known.items():
-            for sid, mtime in await self.storage.list_ids(area):
-                if sid not in ids and now - mtime >= grace_seconds:
-                    await self.storage.delete(area, sid)
-                    removed += 1
-        return removed

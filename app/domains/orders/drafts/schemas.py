@@ -1,54 +1,9 @@
-
-from datetime import datetime
-from uuid import UUID
-
-from pydantic import BaseModel, ConfigDict, Field
-
-from app.shared.enums import OrderStatus
-
 import re
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.shared.enums import PaymentMethod
-
-class OrderCreate(BaseModel):
-
-    customer_name: str | None = Field(
-        default=None,
-        max_length=100
-    )
-
-    phone_number: str | None = Field(
-        default=None,
-        max_length=20
-    )
-
-
-class OrderResponse(BaseModel):
-
-    id: UUID
-
-    customer_id: UUID | None
-
-    customer_name: str | None
-
-    phone_number: str | None
-
-    status: OrderStatus
-
-    created_at: datetime
-
-    updated_at: datetime
-
-    expires_at: datetime
-
-    model_config = ConfigDict(
-        from_attributes=True
-    )
-
-
 
 
 class CreateDraftIn(BaseModel):

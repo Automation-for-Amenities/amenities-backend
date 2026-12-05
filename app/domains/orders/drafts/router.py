@@ -1,26 +1,17 @@
-"""Guest endpoints G-02..G-11 (API Catalogue 2.1). Auth: Draft Token header. No account needed (FR-6)."""
+"""Draft endpoints G-02..G-11 (API Catalogue 2.1). Auth: Draft Token header. No account needed (FR-6)."""
 import json
 
 from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 
 from app.dependencies import get_draft_service
+from app.domains.orders.drafts.models import Draft
+from app.domains.orders.drafts.schemas import (ApplySettingsIn, CreateDraftIn, ReorderIn, SettingsIn, SubmitIn)
 from app.domains.orders.drafts.service import DraftService
-from app.domains.orders.models import Draft
-from app.domains.orders.schemas import (
-    ApplySettingsIn,
-    CreateDraftIn,
-    ReorderIn,
-    SettingsIn,
-    SubmitIn,
-)
 from app.shared.exceptions import AppError
+from app.shared.http import client_ip
 from app.shared.responses import ok
 
 router = APIRouter(prefix="/public", tags=["guest"])
-
-
-def client_ip(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
 
 
 async def authed_draft(draft_id: str, request: Request, x_draft_token: str | None = Header(default=None),

@@ -9,7 +9,8 @@ from app.infrastructure.database.base import Base, UTCDateTime
 
 # Import every model module so its tables are registered on Base.metadata.
 import app.domains.administration.models  # noqa: F401
-import app.domains.orders.models  # noqa: F401
+import app.domains.orders.drafts.models  # noqa: F401
+import app.domains.orders.orders.models  # noqa: F401
 # import app.domains.identity.models  # noqa: F401  <- uncomment once identity models exist on Base
 
 config = context.config

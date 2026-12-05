@@ -1,9 +1,9 @@
 from collections.abc import AsyncIterator
-from typing import Annotated
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.domains.orders.orders.service import OrderService
 from app.domains.orders.drafts.service import DraftService
 
 
@@ -12,6 +12,11 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
         yield session
 
 
-async def get_draft_service(request: Request, session: Annotated[AsyncSession, Depends(get_session)]) -> DraftService:
+async def get_draft_service(request: Request, session: AsyncSession = Depends(get_session)) -> DraftService:
     st = request.app.state
     return DraftService(session, await st.config_provider.get(), st.storage)
+
+
+async def get_order_service(request: Request, session: AsyncSession = Depends(get_session)) -> OrderService:
+    st = request.app.state
+    return OrderService(session, await st.config_provider.get(), st.storage, st.lookup_limiter)

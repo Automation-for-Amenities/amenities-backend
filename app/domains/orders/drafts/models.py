@@ -1,7 +1,7 @@
+"""Draft (pre-submission) persistence: FR-11.10 to FR-11.15."""
 from datetime import datetime
-from decimal import Decimal
 
-from sqlalchemy import JSON, Boolean, ForeignKey, Integer, Numeric, String
+from sqlalchemy import JSON, Boolean, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base, UTCDateTime
@@ -47,40 +47,3 @@ class DraftTombstone(Base):
     token_hash: Mapped[str] = mapped_column(String(64))
     reason: Mapped[str] = mapped_column(String(20))  # expired | discarded | submitted
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
-
-
-class Order(Base):  # FR-11.1
-    __tablename__ = "orders"
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    pickup_code: Mapped[str] = mapped_column(String(14), unique=True)
-    code_status: Mapped[str] = mapped_column(String(10), default="active")
-    status_token: Mapped[str] = mapped_column(String(64), unique=True)
-    status: Mapped[str] = mapped_column(String(24), index=True)
-    payment_status: Mapped[str] = mapped_column(String(10))
-    payment_method: Mapped[str] = mapped_column(String(10))
-    contact_name: Mapped[str | None] = mapped_column(String(100))
-    contact_phone: Mapped[str | None] = mapped_column(String(20), index=True)
-    recovery_pin_hash: Mapped[str | None] = mapped_column(String(200))
-    owner_user_id: Mapped[str | None] = mapped_column(String(32), index=True)
-    currency: Mapped[str] = mapped_column(String(3))
-    total: Mapped[Decimal] = mapped_column(Numeric(12, 2))
-    created_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)
-    retention_expires_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True)  # FR-5
-
-
-class OrderItem(Base):  # FR-11.3, FR-11.7 snapshot
-    __tablename__ = "order_items"
-
-    id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), index=True)
-    position: Mapped[int] = mapped_column(Integer)
-    storage_id: Mapped[str] = mapped_column(String(32), unique=True)
-    original_filename: Mapped[str] = mapped_column(String(120))
-    size_bytes: Mapped[int] = mapped_column(Integer)
-    page_count: Mapped[int] = mapped_column(Integer)
-    page_count_source: Mapped[str] = mapped_column(String(20))
-    settings: Mapped[dict] = mapped_column(JSON)
-    line_price: Mapped[Decimal] = mapped_column(Numeric(12, 2))
-    printed: Mapped[bool] = mapped_column(Boolean, default=False)
-    printed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
