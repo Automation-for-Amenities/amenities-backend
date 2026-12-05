@@ -1,0 +1,93 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[1]
+
+
+class Settings(BaseSettings):
+
+    # Application
+    APP_NAME: str
+    APP_ENV: str
+    DEBUG: bool
+    APP_VERSION: str
+
+    # Database
+    DB_HOST: str
+    DB_PORT: int
+    DB_NAME: str
+    DB_USER: str
+    DB_PASSWORD: str
+
+    # Security
+    SECRET_KEY: str
+    ACCESS_TOKEN_EXPIRE_MINUTES: int
+    ALGORITHM: str
+
+    # API
+    API_V1_PREFIX: str
+    CORS_ORIGINS: list[str]
+
+    # File storage
+    UPLOAD_DIRECTORY: str
+    # SEED values: used only to create the first admin-editable config (FR-8, AC-6.3).
+    # After that the admin portal owns them; changing .env does not change a running system.
+    MAX_UPLOAD_SIZE_MB: int
+    ALLOWED_FILE_EXTENSIONS: list[str]
+
+    # Orders (SEED values, see above)
+    DEFAULT_RETENTION_HOURS: int
+    MAX_FILES_PER_JOB: int  # TODO rename to MAX_FILES_PER_ORDER ("job" is deprecated, SRS 1.3)
+
+    # Server
+    HOST: str
+    PORT: int
+
+    # Background maintenance (drafts / orphan files)
+    SWEEPER_ENABLED: bool = True
+    SWEEPER_INTERVAL_SECONDS: int = 60
+    ORPHAN_GRACE_SECONDS: int = 600
+
+    @property
+    def DATABASE_URL(self) -> str:
+        from sqlalchemy import URL
+
+        return URL.create(
+            drivername="postgresql+psycopg",  # psycopg 3 supports create_async_engine
+            username=self.DB_USER,
+            password=self.DB_PASSWORD,
+            host=self.DB_HOST,
+            port=self.DB_PORT,
+            database=self.DB_NAME
+        ).render_as_string(hide_password=False)
+
+    @property
+    def UPLOAD_PATH(self) -> Path:
+        path = Path(self.UPLOAD_DIRECTORY)
+
+        if not path.is_absolute():
+            path = BACKEND_DIR / path
+
+        return path.resolve()
+
+    model_config = SettingsConfigDict(
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        case_sensitive=True,
+        extra="ignore"
+    )
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
+
+
+def __getattr__(name: str):
+    """Keeps `from app.config import settings` working, but builds it lazily so that importing
+    this module (e.g. in tests or Alembic) does not require a .env file."""
+    if name == "settings":
+        return get_settings()
+    raise AttributeError(name)
