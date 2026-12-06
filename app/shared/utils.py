@@ -3,7 +3,7 @@ import hmac
 import os
 import re
 import secrets
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 # 31 unambiguous symbols (no 0/O/1/I/L). 12 symbols => 31^12 ≈ 2^59.4 (NFR-3, AC-7.1)
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -11,7 +11,7 @@ CODE_LENGTH = 12
 
 
 def utcnow() -> datetime:
-    return datetime.now(UTC)
+    return datetime.now(timezone.utc)
 
 
 def new_id(prefix: str) -> str:

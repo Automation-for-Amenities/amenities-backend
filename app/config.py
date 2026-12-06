@@ -50,6 +50,10 @@ class Settings(BaseSettings):
     SWEEPER_INTERVAL_SECONDS: int = 60
     ORPHAN_GRACE_SECONDS: int = 600
 
+    # Pickup-code / status-token lookup throttling (NFR-3, AC-7.1). 0 disables.
+    LOOKUP_FAIL_LIMIT: int = 10
+    LOOKUP_FAIL_WINDOW_SECONDS: int = 60
+
     @property
     def DATABASE_URL(self) -> str:
         from sqlalchemy import URL

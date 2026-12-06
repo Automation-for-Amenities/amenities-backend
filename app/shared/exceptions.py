@@ -1,5 +1,4 @@
 """Uniform error envelope (API Catalogue 1.1 / 1.4)."""
-import logging
 from dataclasses import dataclass
 from typing import Any
 
@@ -7,6 +6,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
+
+import logging
 
 logger = logging.getLogger(__name__)
 
