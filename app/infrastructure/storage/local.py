@@ -22,6 +22,10 @@ class LocalFileStorage:
             raise ValueError("invalid storage reference")
         return self.root / area / storage_id
 
+    def path(self, storage_id: str) -> Path:
+        """Filesystem path of a stored order file. Internal use only; never exposed to clients."""
+        return self._path("orders", storage_id)
+
     async def save_staged(self, storage_id: str, data: bytes) -> None:
         def _write() -> None:
             final = self._path("staging", storage_id)

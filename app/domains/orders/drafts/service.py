@@ -1,5 +1,6 @@
 """Draft + submission business logic (FR-1, FR-4.1, FR-5, FR-10, FR-11, FR-12). No HTTP here."""
 import asyncio
+import logging
 import contextlib
 from datetime import timedelta
 from decimal import Decimal
@@ -14,7 +15,9 @@ from app.domains.orders.drafts.models import Draft, DraftItem, DraftTombstone
 from app.domains.orders.orders.models import Order, OrderItem
 from app.domains.orders.orders.views import order_view
 from app.domains.orders.drafts.validation import (line_price, merge_settings, raise_if, validate_settings)
-from app.infrastructure.document_processing.inspector import count_pages, detect_type
+from app.infrastructure.document_processing.converter import ConversionError, DocumentConverter
+from app.infrastructure.document_processing.inspector import (CONVERTIBLE, check_safety, count_pages,
+                                                              detect_type, estimate_pages)
 from app.infrastructure.storage.local import LocalFileStorage
 from app.shared.enums import AuditAction, CodeStatus, OrderStatus, PaymentMethod, PaymentStatus
 from app.shared.exceptions import AppError, FieldError
@@ -25,9 +28,13 @@ from app.shared.utils import (generate_pickup_code, generate_token, hash_pin, ha
 import secrets
 
 
+log = logging.getLogger(__name__)
+
+
 class DraftService:
-    def __init__(self, session: AsyncSession, config: SystemConfig, storage: LocalFileStorage) -> None:
-        self.session, self.config, self.storage = session, config, storage
+    def __init__(self, session: AsyncSession, config: SystemConfig, storage: LocalFileStorage,
+                 converter: DocumentConverter | None = None) -> None:
+        self.session, self.config, self.storage, self.converter = session, config, storage, converter
 
     # ------------------------------------------------------------------ helpers
     async def _items(self, draft: Draft) -> list[DraftItem]:
@@ -134,19 +141,15 @@ class DraftService:
         if sum(i.size_bytes for i in items) + len(data) > cfg.drafts.max_staged_bytes:
             raise AppError(413, "FILE_TOO_LARGE", "This draft has reached its total upload limit.")
         ftype = detect_type(data)
-        if ftype is None or ftype not in cfg.upload_limits.allowed_file_types:
+        if ftype is None:
             raise AppError(415, "UNSUPPORTED_FILE_TYPE", "This file type is not allowed.")
         try:
-            pages = await asyncio.to_thread(count_pages, data, ftype)
+            await asyncio.to_thread(check_safety, data, ftype)
         except ValueError as exc:
             raise AppError(415, "UNSUPPORTED_FILE_TYPE", str(exc))
-        source = "detected"
-        if pages is None:  # no local converter: customer confirms, staff verify (SRS 2.5)
-            if declared_page_count is None:
-                raise AppError(422, "VALIDATION_ERROR", "Page count required.",
-                               details=[{"field": "page_count", "message":
-                                         "Page count cannot be detected for this file; please enter it."}])
-            pages, source = declared_page_count, "customer_confirmed"
+        if ftype not in cfg.upload_limits.allowed_file_types:
+            raise AppError(415, "UNSUPPORTED_FILE_TYPE", "This file type is not allowed.")
+        pages, source = await self._resolve_pages(data, ftype, declared_page_count)
         settings = merge_settings(PrintSettings.model_validate(draft.default_settings), provided)
         raise_if(validate_settings(settings, cfg.print_options, pages))
         storage_id = secrets.token_hex(16)
@@ -165,6 +168,32 @@ class DraftService:
             raise
         view = await self.view(draft)
         return {"item": next(i for i in view["items"] if i["item_id"] == item.id), "pricing": view["pricing"]}
+
+    async def _resolve_pages(self, data: bytes, ftype: str, declared: int | None) -> tuple[int, str]:
+        """Page count, best source first: exact (PDF/images) -> local conversion -> customer-confirmed
+        (staff verify, SRS 2.5). Document properties are only ever a suggestion."""
+        try:
+            pages = await asyncio.to_thread(count_pages, data, ftype)
+        except ValueError as exc:
+            raise AppError(415, "UNSUPPORTED_FILE_TYPE", str(exc))
+        if pages is not None:
+            return pages, "detected"
+        if self.converter and self.converter.available and ftype in CONVERTIBLE:
+            try:
+                pdf = await self.converter.to_pdf(data, ftype)
+                converted = await asyncio.to_thread(count_pages, pdf, "pdf")
+                if converted:
+                    return converted, "detected"
+            except (ConversionError, ValueError) as exc:
+                log.warning("Conversion of a %s upload failed (%s); asking the customer to confirm pages", ftype, exc)
+        if declared is not None:
+            return declared, "customer_confirmed"
+        detail = {"field": "page_count", "message": "The page count cannot be detected for this file; please enter it."}
+        guess = await asyncio.to_thread(estimate_pages, data, ftype)
+        if guess:
+            detail.update(suggested_page_count=guess,
+                          message=f"We estimate {guess} pages; please confirm or correct the page count.")
+        raise AppError(422, "VALIDATION_ERROR", "Page count required.", details=[detail])
 
     async def _get_item(self, draft: Draft, item_id: str) -> DraftItem:
         it = await self.session.get(DraftItem, item_id)

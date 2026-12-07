@@ -50,6 +50,13 @@ class Settings(BaseSettings):
     SWEEPER_INTERVAL_SECONDS: int = 60
     ORPHAN_GRACE_SECONDS: int = 600
 
+    # Document conversion for page counts (optional; needs LibreOffice installed on the server)
+    CONVERTER_ENABLED: bool = True
+    SOFFICE_PATH: str | None = None  # auto-detected from PATH when empty
+    CONVERT_TIMEOUT_SECONDS: int = 60
+    CONVERT_MAX_CONCURRENT: int = 2
+    CONVERT_TEMP_DIR: str | None = None  # default: <UPLOAD_DIRECTORY>/convert_tmp (snap LibreOffice can't use /tmp)
+
     # Pickup-code / status-token lookup throttling (NFR-3, AC-7.1). 0 disables.
     LOOKUP_FAIL_LIMIT: int = 10
     LOOKUP_FAIL_WINDOW_SECONDS: int = 60
@@ -75,6 +82,13 @@ class Settings(BaseSettings):
             path = BACKEND_DIR / path
 
         return path.resolve()
+
+    @property
+    def CONVERT_TEMP_PATH(self) -> Path:
+        if not self.CONVERT_TEMP_DIR:
+            return self.UPLOAD_PATH / "convert_tmp"
+        path = Path(self.CONVERT_TEMP_DIR)
+        return (path if path.is_absolute() else BACKEND_DIR / path).resolve()
 
     model_config = SettingsConfigDict(
         env_file=BACKEND_DIR / ".env",

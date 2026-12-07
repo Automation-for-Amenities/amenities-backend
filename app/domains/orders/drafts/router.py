@@ -49,7 +49,7 @@ async def get_draft(request: Request, draft: Draft = Depends(authed_draft),
 
 @router.post("/drafts/{draft_id}/files", status_code=201)  # G-05 | FR-1, FR-11.2/.3, AC-9.13
 async def add_file(request: Request, file: UploadFile = File(...), settings: str | None = Form(default=None),
-                   page_count: int | None = Form(default=None, ge=1), draft: Draft = Depends(authed_draft),
+                   page_count: int | None = Form(default=None, ge=1, le=5000), draft: Draft = Depends(authed_draft),
                    service: DraftService = Depends(get_draft_service)):
     provided: dict = {}
     if settings:

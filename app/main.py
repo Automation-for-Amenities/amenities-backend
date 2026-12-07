@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import contextlib
 from contextlib import asynccontextmanager
 
@@ -12,24 +13,47 @@ from app.config import Settings, get_settings
 from app.core.config_schema import ConfigProvider, StaticConfigProvider
 from app.domains.administration.seed import seed_system_config
 from app.infrastructure.background.sweeper import run_sweeper
+from app.infrastructure.document_processing.converter import DocumentConverter, build_converter
 from app.infrastructure.database.session import make_engine, make_sessionmaker
 from app.infrastructure.storage.local import LocalFileStorage
 from app.shared.exceptions import register_exception_handlers
 from app.shared.rate_limit import FailureLimiter
 
 
+log = logging.getLogger(__name__)
+
+
+async def _check_converter(app: FastAPI) -> None:
+    """Proves LibreOffice can really convert (snap/permission problems show up here, not on a
+    customer's upload). On failure conversion is switched off and customers confirm page counts."""
+    conv = app.state.converter
+    if not conv.available:
+        return
+    conv.purge_stale()
+    error = await conv.self_test()
+    if error:
+        log.warning("LibreOffice was found at %s but a test conversion failed (%s). Page counts for documents "
+                    "will be customer-confirmed. If it is a snap install, use the .deb version or keep "
+                    "CONVERT_TEMP_DIR inside your home folder.", conv.path, error)
+        conv.path = None
+    else:
+        log.info("Document converter ready: %s", conv.path)
+
+
 def create_app(settings: Settings | None = None, config_provider: ConfigProvider | None = None,
-               database_url: str | None = None) -> FastAPI:
+               database_url: str | None = None, converter: DocumentConverter | None = None) -> FastAPI:
     settings = settings or get_settings()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         task = asyncio.create_task(run_sweeper(app)) if settings.SWEEPER_ENABLED else None
+        check = asyncio.create_task(_check_converter(app))
         yield
-        if task:
-            task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await task
+        for t in (task, check):
+            if t:
+                t.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await t
         await app.state.engine.dispose()
 
     app = FastAPI(title=settings.APP_NAME, version=settings.APP_VERSION, debug=settings.DEBUG, lifespan=lifespan)
@@ -38,6 +62,7 @@ def create_app(settings: Settings | None = None, config_provider: ConfigProvider
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
     app.state.storage = LocalFileStorage(settings.UPLOAD_PATH)
+    app.state.converter = converter or build_converter(settings)
     app.state.config_provider = config_provider or StaticConfigProvider(seed_system_config(settings))
     app.state.lookup_limiter = (FailureLimiter(settings.LOOKUP_FAIL_LIMIT, settings.LOOKUP_FAIL_WINDOW_SECONDS)
                                 if settings.LOOKUP_FAIL_LIMIT > 0 else None)

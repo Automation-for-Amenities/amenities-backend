@@ -14,7 +14,7 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 async def get_draft_service(request: Request, session: AsyncSession = Depends(get_session)) -> DraftService:
     st = request.app.state
-    return DraftService(session, await st.config_provider.get(), st.storage)
+    return DraftService(session, await st.config_provider.get(), st.storage, st.converter)
 
 
 async def get_order_service(request: Request, session: AsyncSession = Depends(get_session)) -> OrderService:

@@ -1,7 +1,9 @@
 from fastapi import APIRouter, Request
 
+from app.domains.administration.router import router as admin_router
+from app.domains.orders.drafts.router import router as drafts_router
 from app.domains.orders.orders.router import router as orders_router
-from app.domains.orders.drafts.router import router as public_router
+from app.domains.orders.orders.staff_router import router as staff_router
 from app.shared.responses import iso, ok
 from app.shared.utils import utcnow
 
@@ -13,5 +15,7 @@ async def health(request: Request):
     return ok(request, {"status": "ok", "time": iso(utcnow())})
 
 
+api_router.include_router(drafts_router)
 api_router.include_router(orders_router)
-api_router.include_router(public_router)
+api_router.include_router(staff_router)
+api_router.include_router(admin_router)
