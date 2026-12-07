@@ -1,7 +1,7 @@
-"""Bearer-JWT authentication and role checks (FR-9, AC-3.3). The role claim is checked on every
-request. Assumed token claims: `sub` (user id) and `role` (account_holder | operator | administrator);
-adjust here if the identity module issues different claims."""
+"""Bearer-JWT authentication and role checks."""
+
 from dataclasses import dataclass
+from typing import Callable
 
 import jwt
 from fastapi import Depends, Request
@@ -20,23 +20,27 @@ class Principal:
     role: ActorType
 
 
-async def get_principal(request: Request,
-                        creds: HTTPAuthorizationCredentials | None = Depends(_bearer)) -> Principal:
+async def get_principal(
+    request: Request,
+    creds: HTTPAuthorizationCredentials | None = Depends(_bearer),
+) -> Principal:
     unauth = AppError(401, "UNAUTHENTICATED", "Authentication required.")
     if creds is None:
         raise unauth
-    s = request.app.state.settings
+    settings = request.app.state.settings
     try:
-        claims = jwt.decode(creds.credentials, s.SECRET_KEY, algorithms=[s.ALGORITHM])
-        role, sub = ActorType(claims["role"]), str(claims["sub"])
+        claims = jwt.decode(creds.credentials, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
+        if claims.get("type") != "access":
+            raise unauth
+        role, subject = ActorType(claims["role"]), str(claims["sub"])
     except (jwt.PyJWTError, KeyError, ValueError):
         raise unauth
-    if role not in _ROLES:
+    if role not in _ROLES or not subject:
         raise unauth
-    return Principal(sub, role)
+    return Principal(subject, role)
 
 
-def require_roles(*roles: ActorType):
+def require_roles(*roles: ActorType) -> Callable[..., object]:
     async def dependency(principal: Principal = Depends(get_principal)) -> Principal:
         if principal.role not in roles:
             raise AppError(403, "FORBIDDEN", "You do not have permission for this action.")

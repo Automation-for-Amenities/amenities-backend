@@ -1,13 +1,12 @@
-
-import uuid
 from datetime import datetime
 from enum import StrEnum
+from uuid import UUID
 
-from sqlalchemy import DateTime, String, Uuid, func
+from sqlalchemy import Boolean, ForeignKey, String, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.infrastructure.database.base import Base
-from app.shared.enums import ActorType
+from app.infrastructure.database.base import Base, UTCDateTime
+from app.shared.utils import new_id
 
 
 class UserRole(StrEnum):
@@ -17,64 +16,38 @@ class UserRole(StrEnum):
 
 
 class User(Base):
-
     __tablename__ = "users"
+    __table_args__ = (
+        UniqueConstraint("phone", name="uq_users_phone"),
+        UniqueConstraint("email", name="uq_users_email"),
+    )
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    phone: Mapped[str] = mapped_column(String(20), index=True, nullable=False)
+    email: Mapped[str] = mapped_column(String(254), index=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[str] = mapped_column(String(20), nullable=False, default=UserRole.ACCOUNT_HOLDER.value)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
 
-    id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True),
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_tokens"
+
+    id: Mapped[str] = mapped_column(
+        String(32),
         primary_key=True,
-        default=uuid.uuid4
+        default=lambda: new_id("rft"),
     )
 
-    name: Mapped[str] = mapped_column(
-        String(100),
-        nullable=False
-    )
-
-    phone: Mapped[str] = mapped_column(
-        String(13),
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id"),
         nullable=False,
         index=True,
-        unique=True
     )
-
-    email: Mapped[str | None] = mapped_column(
-        String(100),
-        nullable=True,
-        index=True,
-        unique=True
-    )
-
-    password_hash: Mapped[str] = mapped_column(
-        String(255),
-        nullable=False
-    )
-
-    role: Mapped[str] = mapped_column(
-        String(20),
-        nullable=False,
-        default=UserRole.ACCOUNT_HOLDER
-    )
-
-    status: Mapped[bool] = mapped_column(
-        default=True,
-        nullable=False,
-    )
-
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        nullable=False
-    )
-
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        onupdate=func.now(),
-        nullable=False
-    )
-
-    expires_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False
-    )
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(UTCDateTime, index=True, nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)

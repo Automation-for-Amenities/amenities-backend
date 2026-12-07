@@ -1,46 +1,60 @@
+import re
+from uuid import UUID
 
-from datetime import datetime
-from typing import Literal
-
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
-
-
-class CreateUser(BaseModel):
-    full_name: str = Field(max_length=100)
-
-    phone: str = Field(max_length=13)
-
-    email: EmailStr | None = Field(default=None, max_length=100)
-
-    password: str = Field(min_length=8, max_length=100)
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
-class LoginRequest(BaseModel):
-    phone: str = Field(max_length=13)
-    password: str = Field(min_length=8, max_length=100)
+class RegisterIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    full_name: str = Field(min_length=2, max_length=100)
+    phone: str = Field(min_length=7, max_length=20)
+    email: EmailStr
+    password: str = Field(min_length=10, max_length=128)
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name cannot be empty.")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        value = re.sub(r"[\s-]", "", value)
+        if not re.fullmatch(r"\+?\d{7,15}", value):
+            raise ValueError("Enter a valid phone number.")
+        return value
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
 
 
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: Literal["bearer"] = "bearer"
-    expires_in: int
-    user: "UserResponse"
+class LoginIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    identifier: str = Field(min_length=1, max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class RefreshIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    refresh_token: str = Field(min_length=20, max_length=256)
+
+
+class LogoutIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    refresh_token: str = Field(min_length=20, max_length=256)
 
 
 class UserResponse(BaseModel):
-    id: str
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
     full_name: str
+    email: str
     phone: str
-    email: str | None
     role: str
-    created_at: datetime
-    updated_at: datetime
-    expires_at: datetime
-
-    model_config = ConfigDict(
-        from_attributes=True
-    )
-
-
-# Update forward reference
-TokenResponse.model_rebuild()
+    is_active: bool

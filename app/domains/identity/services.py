@@ -1,119 +1,127 @@
-from datetime import datetime, timedelta, timezone
-from typing import Optional
+"""Application services for registration and the complete token lifecycle."""
 
-import jwt
-from passlib.context import CryptContext
-from sqlalchemy import select
+from datetime import timedelta
+from typing import Any
+from uuid import uuid4
+
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import get_settings
-from app.domains.identity.models import User, UserRole
-from app.domains.identity.repository import UserRepository
-from app.domains.identity.schemas import CreateUser, LoginRequest, TokenResponse, UserResponse
-from app.shared.enums import ActorType
+from app.config import Settings
+from app.core.config_schema import SystemConfig
+from app.domains.identity.models import RefreshToken, User
+from app.domains.identity.security import (
+    generate_access_token,
+    generate_refresh_token,
+    hash_password,
+    hash_refresh_token,
+    verify_password,
+)
 from app.shared.exceptions import AppError
+from app.shared.utils import new_id, utcnow
 
 
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+class IdentityService:
+    def __init__(self, session: AsyncSession, config: SystemConfig, settings: Settings) -> None:
+        self.session = session
+        self.config = config
+        self.settings = settings
 
-
-class UserService:
-    def __init__(self, db: AsyncSession):
-        self.db = db
-        self.repository = UserRepository(db)
-        self.settings = get_settings()
-
-    def _hash_password(self, password: str) -> str:
-        return pwd_context.hash(password)
-
-    def _verify_password(self, plain_password: str, hashed_password: str) -> bool:
-        return pwd_context.verify(plain_password, hashed_password)
-
-    def _create_access_token(self, user_id: str, role: str) -> str:
-        expire = datetime.now(timezone.utc) + timedelta(minutes=self.settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-        to_encode = {"sub": user_id, "role": role, "exp": expire}
-        return jwt.encode(to_encode, self.settings.SECRET_KEY, algorithm=self.settings.ALGORITHM)
-
-    def _user_to_response(self, user: User) -> UserResponse:
-        return UserResponse(
-            id=str(user.id),
-            full_name=user.name,
-            phone=user.phone,
-            email=user.email,
+    def _issue_access_token(self, user: User) -> str:
+        return generate_access_token(
+            user_id=str(user.id),
             role=user.role,
-            created_at=user.created_at,
-            updated_at=user.updated_at,
-            expires_at=user.expires_at
+            secret_key=self.settings.SECRET_KEY,
+            expires_minutes=self.settings.ACCESS_TOKEN_EXPIRE_MINUTES,
+            algorithm=self.settings.ALGORITHM,
         )
 
-    async def register_user(self, data: CreateUser) -> TokenResponse:
-        print(f"Registering user with data: {data}")
-        # Check if phone number already exists
-        if await self.repository.get_by_phone(data.phone):
-            raise AppError(409, "PHONE_EXISTS", "A user with this phone number already exists.")
+    def _token_response(self, user: User, refresh_token: str) -> dict[str, Any]:
+        return {
+            "access_token": self._issue_access_token(user),
+            "token_type": "bearer",
+            "expires_in": self.settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            "refresh_token": refresh_token,
+            "user": {"user_id": str(user.id), "full_name": user.full_name, "role": user.role},
+        }
 
-        # Check if email already exists (if provided)
-        if data.email and await self.repository.get_by_email(data.email):
-            raise AppError(409, "EMAIL_EXISTS", "A user with this email already exists.")
+    async def register(self, data: dict[str, Any]) -> User:
+        existing = await self.session.scalar(
+            select(User).where(or_(User.email == data["email"], User.phone == data["phone"]))
+        )
+        if existing:
+            raise AppError(409, "CONFLICT", "An account with this phone or email already exists.")
 
-        # Create new user
-        expires_at = datetime.now(timezone.utc) + timedelta(days=365)  # 1 year expiry
+        now = utcnow()
         user = User(
-            name=data.full_name,
-            phone=data.phone,
-            email=data.email,
-            password_hash=self._hash_password(data.password),
-            role=UserRole.ACCOUNT_HOLDER,
-            expires_at=expires_at
+            id=uuid4(), full_name=data["full_name"], phone=data["phone"],
+            email=data["email"], password_hash=hash_password(data["password"]),
+            role="account_holder", is_active=True, created_at=now, updated_at=now,
         )
-
-        print(f"Creating user: {user}")
-        created_user = await self.repository.create(user)
-        await self.db.commit()
-        await self.db.refresh(created_user)
-
-        # Generate token
-        access_token = self._create_access_token(str(created_user.id), created_user.role)
-        expires_in = self.settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
-
-        return TokenResponse(
-            access_token=access_token,
-            expires_in=expires_in,
-            user=self._user_to_response(created_user)
-        )
-
-    async def login(self, data: LoginRequest) -> TokenResponse:
-        user = await self.repository.get_by_phone(data.phone)
-        if not user:
-            raise AppError(401, "INVALID_CREDENTIALS", "Invalid phone number or password.")
-
-        if not self._verify_password(data.password, user.password_hash):
-            raise AppError(401, "INVALID_CREDENTIALS", "Invalid phone number or password.")
-
-        if not user.status:
-            raise AppError(403, "ACCOUNT_DISABLED", "Your account has been disabled.")
-
-        # Generate token
-        access_token = self._create_access_token(str(user.id), user.role)
-        expires_in = self.settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
-
-        return TokenResponse(
-            access_token=access_token,
-            expires_in=expires_in,
-            user=self._user_to_response(user)
-        )
-
-    async def get_all_users(self) -> list[UserResponse]:
-        users = await self.repository.get_all()
-        return [self._user_to_response(user) for user in users]
-
-    async def get_user_by_id(self, user_id: str) -> UserResponse | None:
-        from uuid import UUID
+        self.session.add(user)
         try:
-            user_uuid = UUID(user_id)
-        except ValueError:
-            return None
-        user = await self.repository.get_by_id(user_uuid)
-        if user:
-            return self._user_to_response(user)
-        return None
+            await self.session.commit()
+            await self.session.refresh(user)
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise AppError(409, "CONFLICT", "An account with this phone or email already exists.") from exc
+        return user
+
+    async def login(self, identifier: str, password: str) -> dict[str, Any]:
+        normalized = identifier.strip()
+        user = await self.session.scalar(
+            select(User).where(or_(User.email == normalized.lower(), User.phone == normalized))
+        )
+        if user is None or not verify_password(password, user.password_hash):
+            raise AppError(401, "INVALID_CREDENTIALS", "Invalid email/phone or password.")
+        if not user.is_active:
+            raise AppError(403, "ACCOUNT_DISABLED", "This account has been disabled.")
+
+        refresh_token = generate_refresh_token()
+        now = utcnow()
+        self.session.add(RefreshToken(
+            id=new_id("rft"), user_id=user.id, token_hash=hash_refresh_token(refresh_token),
+            expires_at=now + timedelta(days=self.settings.REFRESH_TOKEN_EXPIRE_DAYS), created_at=now,
+        ))
+        await self.session.commit()
+        return self._token_response(user, refresh_token)
+
+    async def refresh(self, refresh_token: str) -> dict[str, Any]:
+        now = utcnow()
+        token_hash = hash_refresh_token(refresh_token)
+        record = await self.session.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update()
+        )
+        if record is None or record.revoked_at is not None or record.expires_at <= now:
+            raise AppError(401, "INVALID_REFRESH_TOKEN", "Refresh token is invalid or expired.")
+
+        user = await self.session.get(User, record.user_id)
+        if user is None or not user.is_active:
+            record.revoked_at = now
+            await self.session.commit()
+            raise AppError(401, "INVALID_REFRESH_TOKEN", "Refresh token is invalid or expired.")
+
+        # Rotate atomically: the presented token becomes unusable when the replacement is stored.
+        record.revoked_at = now
+        replacement = generate_refresh_token()
+        self.session.add(RefreshToken(
+            id=new_id("rft"), user_id=user.id, token_hash=hash_refresh_token(replacement),
+            expires_at=now + timedelta(days=self.settings.REFRESH_TOKEN_EXPIRE_DAYS), created_at=now,
+        ))
+        await self.session.commit()
+        return self._token_response(user, replacement)
+
+    async def logout(self, refresh_token: str) -> None:
+        record = await self.session.scalar(
+            select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token))
+        )
+        if record is not None and record.revoked_at is None:
+            record.revoked_at = utcnow()
+            await self.session.commit()
+
+    async def get_current_user(self, user_id: str) -> User:
+        user = await self.session.get(User, user_id)
+        if user is None or not user.is_active:
+            raise AppError(401, "UNAUTHENTICATED", "Authentication required.")
+        return user

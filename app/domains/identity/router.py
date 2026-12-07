@@ -1,38 +1,66 @@
-from typing import Annotated
+from typing import Any
 
-from fastapi import APIRouter, Request, status
-from fastapi.params import Depends
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import APIRouter, Depends, Request
 
-from app.domains.identity.schemas import CreateUser, LoginRequest, TokenResponse, UserResponse
-from app.domains.identity.services import UserService
-from app.dependencies import get_session
+from app.core.security import Principal, get_principal
+from app.dependencies import get_identity_service
+from app.domains.identity.schemas import LoginIn, LogoutIn, RefreshIn, RegisterIn
+from app.domains.identity.services import IdentityService
 from app.shared.responses import ok
 
-router = APIRouter(prefix="/auth", tags=["Authentication"])
+router = APIRouter(prefix="/auth", tags=["authentication"])
 
 
-@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
-async def register_user(data: CreateUser,request: Request, db: Annotated[AsyncSession, Depends(get_session)]):
-    service = UserService(db)
-    print("==========================")
-    res = await service.register_user(data)
-    return res
+@router.post("/register", status_code=201)
+async def register(
+    body: RegisterIn,
+    request: Request,
+    svc: IdentityService = Depends(get_identity_service),
+) -> Any:
+    user = await svc.register(body.model_dump())
+    return ok(request, {"user": {
+        "user_id": str(user.id), "full_name": user.full_name,
+        "phone": user.phone, "email": user.email, "role": user.role,
+    }}, 201)
 
 
-@router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
-async def login_user(data: LoginRequest, db: Annotated[AsyncSession, Depends(get_session)]):
-    service = UserService(db)
-    return service.login(data)
+@router.post("/login")
+async def login(
+    body: LoginIn,
+    request: Request,
+    svc: IdentityService = Depends(get_identity_service),
+) -> Any:
+    result = await svc.login(identifier=body.identifier, password=body.password)
+    return ok(request, result)
 
 
-@router.get("/users", response_model=list[UserResponse], status_code=status.HTTP_200_OK)
-async def get_users(db: Annotated[AsyncSession, Depends(get_session)]):
-    service = UserService(db)
-    return service.get_all_users()
+@router.post("/refresh")
+async def refresh(
+    body: RefreshIn,
+    request: Request,
+    svc: IdentityService = Depends(get_identity_service),
+) -> Any:
+    return ok(request, await svc.refresh(body.refresh_token))
 
 
-@router.get("/users/{user_id}", response_model=UserResponse, status_code=status.HTTP_200_OK)
-async def get_user_by_id(user_id: str, db: Annotated[AsyncSession, Depends(get_session)]):
-    service = UserService(db)
-    return service.get_user_by_id(user_id)
+@router.post("/logout")
+async def logout(
+    body: LogoutIn,
+    request: Request,
+    svc: IdentityService = Depends(get_identity_service),
+) -> Any:
+    await svc.logout(body.refresh_token)
+    return ok(request, {"message": "Logged out successfully."})
+
+
+@router.get("/me")
+async def me(
+    request: Request,
+    principal: Principal = Depends(get_principal),
+    svc: IdentityService = Depends(get_identity_service),
+) -> Any:
+    user = await svc.get_current_user(principal.user_id)
+    return ok(request, {"user": {
+        "user_id": str(user.id), "full_name": user.full_name,
+        "phone": user.phone, "email": user.email, "role": user.role,
+    }})
