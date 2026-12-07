@@ -1,27 +1,38 @@
 from typing import Annotated
 
-from fastapi import APIRouter, status
+from fastapi import APIRouter, Request, status
 from fastapi.params import Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.domains.identity.schemas import CreateUser, UserResponse
+from app.domains.identity.schemas import CreateUser, LoginRequest, TokenResponse, UserResponse
 from app.domains.identity.services import UserService
-from app.infrastructure.database.session import get_db
+from app.dependencies import get_session
+from app.shared.responses import ok
 
-router = APIRouter(prefix="/register", tags=["Users"])
+router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
-@router.post("", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-def register_user(data: CreateUser, db: Annotated[Session, Depends(get_db)]):
+@router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
+async def register_user(data: CreateUser,request: Request, db: Annotated[AsyncSession, Depends(get_session)]):
     service = UserService(db)
-    return service.register_user(data)
+    print("==========================")
+    res = await service.register_user(data)
+    return res
 
-@router.get("", response_model=list[UserResponse], status_code=status.HTTP_200_OK)
-def get_users(db: Annotated[Session, Depends(get_db)]):
+
+@router.post("/login", response_model=TokenResponse, status_code=status.HTTP_200_OK)
+async def login_user(data: LoginRequest, db: Annotated[AsyncSession, Depends(get_session)]):
+    service = UserService(db)
+    return service.login(data)
+
+
+@router.get("/users", response_model=list[UserResponse], status_code=status.HTTP_200_OK)
+async def get_users(db: Annotated[AsyncSession, Depends(get_session)]):
     service = UserService(db)
     return service.get_all_users()
 
-@router.get("/{user_id}", response_model=UserResponse, status_code=status.HTTP_200_OK)
-def get_user_by_id(user_id: str, db: Annotated[Session, Depends(get_db)]):
+
+@router.get("/users/{user_id}", response_model=UserResponse, status_code=status.HTTP_200_OK)
+async def get_user_by_id(user_id: str, db: Annotated[AsyncSession, Depends(get_session)]):
     service = UserService(db)
     return service.get_user_by_id(user_id)

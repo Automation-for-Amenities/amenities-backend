@@ -39,7 +39,7 @@ class Settings(BaseSettings):
 
     # Orders (SEED values, see above)
     DEFAULT_RETENTION_HOURS: int
-    MAX_FILES_PER_JOB: int  # TODO rename to MAX_FILES_PER_ORDER ("job" is deprecated, SRS 1.3)
+    MAX_FILES_PER_ORDER: int  # TODO rename to MAX_FILES_PER_ORDER ("job" is deprecated, SRS 1.3)
 
     # Server
     HOST: str

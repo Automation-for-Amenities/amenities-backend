@@ -21,6 +21,6 @@ def seed_system_config(settings: Settings) -> SystemConfig:
             exts.append(e)
     cfg.upload_limits.allowed_file_types = exts
     cfg.upload_limits.max_file_size_mb = settings.MAX_UPLOAD_SIZE_MB
-    cfg.upload_limits.max_files_per_order = settings.MAX_FILES_PER_JOB
+    cfg.upload_limits.max_files_per_order = settings.MAX_FILES_PER_ORDER
     cfg.retention.retention_hours = settings.DEFAULT_RETENTION_HOURS
     return cfg

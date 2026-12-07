@@ -1,11 +1,19 @@
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import DateTime, String, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.infrastructure.database.base import Base
+from app.shared.enums import ActorType
+
+
+class UserRole(StrEnum):
+    ACCOUNT_HOLDER = "account_holder"
+    OPERATOR = "operator"
+    ADMINISTRATOR = "administrator"
 
 
 class User(Base):
@@ -18,29 +26,37 @@ class User(Base):
         default=uuid.uuid4
     )
 
-    name: Mapped[str ] = mapped_column(
+    name: Mapped[str] = mapped_column(
         String(100),
         nullable=False
     )
 
-    phone_number: Mapped[str ] = mapped_column(
+    phone: Mapped[str] = mapped_column(
         String(13),
         nullable=False,
-        index=True
+        index=True,
+        unique=True
     )
 
     email: Mapped[str | None] = mapped_column(
         String(100),
         nullable=True,
-        index=True
+        index=True,
+        unique=True
     )
 
-    password: Mapped[str] = mapped_column(
+    password_hash: Mapped[str] = mapped_column(
         String(255),
         nullable=False
     )
 
-    status: Mapped[bool] = mapped_column(        
+    role: Mapped[str] = mapped_column(
+        String(20),
+        nullable=False,
+        default=UserRole.ACCOUNT_HOLDER
+    )
+
+    status: Mapped[bool] = mapped_column(
         default=True,
         nullable=False,
     )

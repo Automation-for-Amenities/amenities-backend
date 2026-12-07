@@ -11,6 +11,8 @@ from app.infrastructure.database.base import Base, UTCDateTime
 import app.domains.administration.models  # noqa: F401
 import app.domains.orders.drafts.models  # noqa: F401
 import app.domains.orders.orders.models  # noqa: F401
+import app.domains.identity.models
+import app.domains.administration.models
 # import app.domains.identity.models  # noqa: F401  <- uncomment once identity models exist on Base
 
 config = context.config

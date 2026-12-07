@@ -33,7 +33,7 @@ async def app(tmp_path):
         SECRET_KEY="test", ACCESS_TOKEN_EXPIRE_MINUTES=15, ALGORITHM="HS256",
         API_V1_PREFIX="/api/v1", CORS_ORIGINS=[], UPLOAD_DIRECTORY=str(tmp_path / "data"),
         MAX_UPLOAD_SIZE_MB=20, ALLOWED_FILE_EXTENSIONS=[".pdf", ".docx", ".jpg", ".jpeg", ".png"],
-        DEFAULT_RETENTION_HOURS=48, MAX_FILES_PER_JOB=10, HOST="127.0.0.1", PORT=8000, SWEEPER_ENABLED=False,
+        DEFAULT_RETENTION_HOURS=48, MAX_FILES_PER_ORDER=10, HOST="127.0.0.1", PORT=8000, SWEEPER_ENABLED=False,
         CONVERTER_ENABLED=False)
     application = create_app(settings, database_url=f"sqlite+aiosqlite:///{tmp_path / 't.db'}")
     async with application.state.engine.begin() as conn:
@@ -97,3 +97,39 @@ async def submit_order(client, files=1, pages=2, contact=None, settings=None):
     r = await client.post(f"{API}/drafts/{did}/submit", headers=h, json=body)
     assert r.status_code == 201, r.text
     return r.json()["data"]
+
+
+# --- User authentication helpers ---
+async def register_user(client, customer_name="Test User", phone_number="+27123456789", email="test@example.com", password="password123"):
+    """Register a new user and return the token response."""
+    r = await client.post(
+        f"{API}/auth/register",
+        json={
+            "customer_name": customer_name,
+            "phone_number": phone_number,
+            "email": email,
+            "password": password
+        }
+    )
+    return r
+
+
+async def login_user(client, phone_number="+27123456789", password="password123"):
+    """Login a user and return the token response."""
+    r = await client.post(
+        f"{API}/auth/login",
+        json={
+            "phone_number": phone_number,
+            "password": password
+        }
+    )
+    return r
+
+
+async def auth_user(client, phone_number="+27123456789", password="password123"):
+    """Register and login a user, returning the auth headers."""
+    await register_user(client, phone_number=phone_number, password=password)
+    r = await login_user(client, phone_number=phone_number, password=password)
+    assert r.status_code == 200, r.text
+    token = r.json()["data"]["access_token"]
+    return {"Authorization": f"Bearer {token}"}
