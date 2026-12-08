@@ -65,14 +65,10 @@ class Settings(BaseSettings):
     @property
     def DATABASE_URL(self) -> str:
         from sqlalchemy import URL
-
+        print(self.DB_NAME)
         return URL.create(
-            drivername="postgresql+psycopg",  # psycopg 3 supports create_async_engine
-            username=self.DB_USER,
-            password=self.DB_PASSWORD,
-            host=self.DB_HOST,
-            port=self.DB_PORT,
-            database=self.DB_NAME
+            drivername="sqlite+aiosqlite",
+            database= "./database.db"
         ).render_as_string(hide_password=False)
 
     @property
