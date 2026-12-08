@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 from datetime import datetime, timezone
+from uuid import UUID, uuid4
 
 # 31 unambiguous symbols (no 0/O/1/I/L). 12 symbols => 31^12 ≈ 2^59.4 (NFR-3, AC-7.1)
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -15,7 +16,18 @@ def utcnow() -> datetime:
 
 
 def new_id(prefix: str) -> str:
+    """Legacy prefixed string id (prefer new_uuid for table PKs)."""
     return f"{prefix}_{secrets.token_hex(8)}"
+
+
+def new_uuid() -> UUID:
+    """Primary key / FK value for all persisted entities."""
+    return uuid4()
+
+
+def parse_uuid(value: UUID | str) -> UUID:
+    """Coerce path/query/JWT string ids to UUID for ORM lookups."""
+    return value if isinstance(value, UUID) else UUID(str(value))
 
 
 def generate_token(nbytes: int = 32) -> str:

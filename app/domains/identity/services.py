@@ -4,7 +4,7 @@ from datetime import timedelta
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,7 @@ from app.domains.identity.security import (
     verify_password,
 )
 from app.shared.exceptions import AppError
-from app.shared.utils import new_id, utcnow
+from app.shared.utils import new_uuid, parse_uuid, utcnow
 
 
 class IdentityService:
@@ -32,6 +32,7 @@ class IdentityService:
         return generate_access_token(
             user_id=str(user.id),
             role=user.role,
+            token_version=user.token_version,
             secret_key=self.settings.SECRET_KEY,
             expires_minutes=self.settings.ACCESS_TOKEN_EXPIRE_MINUTES,
             algorithm=self.settings.ALGORITHM,
@@ -55,9 +56,16 @@ class IdentityService:
 
         now = utcnow()
         user = User(
-            id=uuid4(), full_name=data["full_name"], phone=data["phone"],
-            email=data["email"], password_hash=hash_password(data["password"]),
-            role="account_holder", is_active=True, created_at=now, updated_at=now,
+            id=uuid4(),
+            full_name=data["full_name"],
+            phone=data["phone"],
+            email=data["email"],
+            password_hash=hash_password(data["password"]),
+            role="account_holder",
+            is_active=True,
+            token_version=0,
+            created_at=now,
+            updated_at=now,
         )
         self.session.add(user)
         try:
@@ -81,7 +89,7 @@ class IdentityService:
         refresh_token = generate_refresh_token()
         now = utcnow()
         self.session.add(RefreshToken(
-            id=new_id("rft"), user_id=user.id, token_hash=hash_refresh_token(refresh_token),
+            id=new_uuid(), user_id=user.id, token_hash=hash_refresh_token(refresh_token),
             expires_at=now + timedelta(days=self.settings.REFRESH_TOKEN_EXPIRE_DAYS), created_at=now,
         ))
         await self.session.commit()
@@ -106,22 +114,45 @@ class IdentityService:
         record.revoked_at = now
         replacement = generate_refresh_token()
         self.session.add(RefreshToken(
-            id=new_id("rft"), user_id=user.id, token_hash=hash_refresh_token(replacement),
+            id=new_uuid(), user_id=user.id, token_hash=hash_refresh_token(replacement),
             expires_at=now + timedelta(days=self.settings.REFRESH_TOKEN_EXPIRE_DAYS), created_at=now,
         ))
         await self.session.commit()
+        # Access token carries the *current* token_version so a logout on another device
+        # invalidates this access token on the next request (and after refresh too).
         return self._token_response(user, replacement)
 
     async def logout(self, refresh_token: str) -> None:
+        """Global logout: bump token_version (kills all access JWTs) and revoke every refresh token."""
+        now = utcnow()
+        token_hash = hash_refresh_token(refresh_token)
         record = await self.session.scalar(
-            select(RefreshToken).where(RefreshToken.token_hash == hash_refresh_token(refresh_token))
+            select(RefreshToken).where(RefreshToken.token_hash == token_hash)
         )
-        if record is not None and record.revoked_at is None:
-            record.revoked_at = utcnow()
-            await self.session.commit()
+        if record is None:
+            # Idempotent: unknown token is a no-op (do not leak existence).
+            return
+
+        user = await self.session.get(User, record.user_id)
+        if user is not None:
+            user.token_version = int(user.token_version) + 1
+            user.updated_at = now
+
+        await self.session.execute(
+            update(RefreshToken)
+            .where(
+                RefreshToken.user_id == record.user_id,
+                RefreshToken.revoked_at.is_(None),
+            )
+            .values(revoked_at=now)
+        )
+        await self.session.commit()
 
     async def get_current_user(self, user_id: str) -> User:
-        user = await self.session.get(User, user_id)
+        try:
+            user = await self.session.get(User, parse_uuid(user_id))
+        except ValueError:
+            user = None
         if user is None or not user.is_active:
             raise AppError(401, "UNAUTHENTICATED", "Authentication required.")
         return user

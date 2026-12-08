@@ -27,10 +27,11 @@ def test_refresh_tokens_are_random_and_stored_as_hashes() -> None:
     assert hash_refresh_token(first) != first
 
 
-def test_access_token_contains_access_type_and_configured_expiry() -> None:
+def test_access_token_contains_access_type_version_and_configured_expiry() -> None:
     token = generate_access_token(
         user_id="usr_test",
         role="account_holder",
+        token_version=3,
         secret_key="test-secret-key-with-enough-entropy",
         expires_minutes=15,
         algorithm="HS256",
@@ -40,4 +41,5 @@ def test_access_token_contains_access_type_and_configured_expiry() -> None:
     assert claims["sub"] == "usr_test"
     assert claims["role"] == "account_holder"
     assert claims["type"] == "access"
+    assert claims["tv"] == 3
     assert claims["exp"] - claims["iat"] == 900

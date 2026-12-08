@@ -1,5 +1,6 @@
 """Order lookup, payment, status, printing progress, search, downloads and retention (FR-2..FR-5, FR-10)."""
 import asyncio
+from uuid import UUID
 import tempfile
 import zipfile
 from datetime import datetime
@@ -19,7 +20,7 @@ from app.shared.enums import ActorType, AuditAction, OrderStatus, PaymentMethod,
 from app.shared.exceptions import AppError, FieldError, validation_error
 from app.shared.rate_limit import FailureLimiter
 from app.shared.responses import iso, money
-from app.shared.utils import new_id, normalize_pickup_code, utcnow
+from app.shared.utils import new_uuid, normalize_pickup_code, parse_uuid, utcnow
 
 EXPIRED_MSG = "This order has expired and is no longer available."
 
@@ -45,8 +46,12 @@ class OrderService:
         if order.status == OrderStatus.EXPIRED or order.retention_expires_at <= utcnow():
             raise AppError(410, "ORDER_EXPIRED", EXPIRED_MSG)
 
-    async def get_active(self, order_id: str) -> tuple[Order, list[OrderItem]]:
-        order = await self.session.get(Order, order_id)
+    async def get_active(self, order_id: str | UUID) -> tuple[Order, list[OrderItem]]:
+        try:
+            oid = parse_uuid(order_id)
+        except ValueError:
+            raise AppError(404, "NOT_FOUND", "Order not found.")
+        order = await self.session.get(Order, oid)
         if order is None:
             raise AppError(404, "NOT_FOUND", "Order not found.")
         self._ensure_active(order)
@@ -116,14 +121,14 @@ class OrderService:
         if amount.quantize(Decimal("0.01")) != order.total:
             raise validation_error([FieldError("amount", f"Amount must equal the order total ({money(order.total)}).")])
         now = utcnow()
-        payment = Payment(id=new_id("pay"), order_id=order.id, method=method.value, amount=order.total,
+        payment = Payment(id=new_uuid(), order_id=order.id, method=method.value, amount=order.total,
                           reference=reference, idempotency_key=idempotency_key,
-                          recorded_by=actor_id, recorded_at=now)
+                          recorded_by=(UUID(str(actor_id)) if actor_id else None), recorded_at=now)
         self.session.add(payment)
         order.payment_status = PaymentStatus.PAID.value
         record_audit(self.session, AuditAction.PAYMENT_RECORDED, actor_type=actor_type, actor_user_id=actor_id,
                      order_id=order.id, client_ip=ip,
-                     details={"payment_id": payment.id, "method": method.value, "amount": money(order.total)})
+                     details={"payment_id": str(payment.id), "method": method.value, "amount": money(order.total)})
         if order.status == OrderStatus.AWAITING_PAYMENT:  # from Printing onward only the payment state changes
             order.status = OrderStatus.PAID.value
             record_audit(self.session, AuditAction.STATUS_CHANGED, actor_type=actor_type, actor_user_id=actor_id,
@@ -161,22 +166,60 @@ class OrderService:
         await self._lock(order)
         if order.status != OrderStatus.PRINTING:
             raise AppError(409, "CONFLICT", "Files can only be marked printed while the order is Printing.")
-        item = await self.session.get(OrderItem, item_id)
+        try:
+            item = await self.session.get(OrderItem, parse_uuid(item_id))
+        except ValueError:
+            item = None
         if item is None or item.order_id != order.id:
             raise AppError(404, "NOT_FOUND", "File not found in this order.")
         item.printed = printed
         item.printed_at = utcnow() if printed else None
         if printed:
             record_audit(self.session, AuditAction.FILE_PRINTED, actor_type=actor_type, actor_user_id=actor_id,
-                         order_id=order.id, client_ip=ip, details={"item_id": item.id})
+                         order_id=order.id, client_ip=ip, details={"item_id": str(item.id)})
         await self.session.flush()
         all_printed = all(i.printed for i in await self._items(order.id))
         await self.session.commit()
-        return {"item_id": item.id, "printed": item.printed, "printed_at": iso(item.printed_at) if item.printed_at else None,
+        return {"item_id": str(item.id), "printed": item.printed, "printed_at": iso(item.printed_at) if item.printed_at else None,
                 "all_items_printed": all_printed,
                 "suggested_next_status": OrderStatus.READY_FOR_COLLECTION.value if all_printed else None}
 
-    # ------------------------------------------------------------------ staff search (FR-3, AC-3.1)
+    # ------------------------------------------------------------------ account-holder history (FR-7, AC-5.2)
+    async def list_for_owner(self, owner_user_id: str | UUID, *, status: OrderStatus | None,
+                             page: int, page_size: int):
+        """Paginated My Orders for the authenticated account holder (H-01). Includes expired rows."""
+        oid = owner_user_id if isinstance(owner_user_id, UUID) else UUID(str(owner_user_id))
+        q = select(Order).where(Order.owner_user_id == oid)
+        if status:
+            q = q.where(Order.status == status.value)
+        total = await self.session.scalar(select(func.count()).select_from(q.subquery())) or 0
+        orders = list(await self.session.scalars(
+            q.order_by(Order.created_at.desc()).offset((page - 1) * page_size).limit(page_size)))
+        counts: dict[str, int] = {}
+        if orders:
+            res = await self.session.execute(select(OrderItem.order_id, func.count()).where(
+                OrderItem.order_id.in_([o.id for o in orders])).group_by(OrderItem.order_id))
+            counts = {r[0]: r[1] for r in res}
+        from app.domains.orders.orders.views import history_list_item
+        rows = [history_list_item(o, counts.get(o.id, 0)) for o in orders]
+        meta = {"page": page, "page_size": page_size, "total_items": total,
+                "total_pages": max(1, -(-total // page_size))}
+        return rows, meta
+
+    async def get_owned(self, owner_user_id: str | UUID, order_id: str | UUID) -> tuple[Order, list[OrderItem]]:
+        """H-02: owner-only detail. 404 if not owned; 410 if expired (AC-4.3)."""
+        oid = parse_uuid(owner_user_id)
+        try:
+            order_uuid = parse_uuid(order_id)
+        except ValueError:
+            raise AppError(404, "NOT_FOUND", "Order not found.")
+        order = await self.session.get(Order, order_uuid)
+        if order is None or order.owner_user_id != oid:
+            raise AppError(404, "NOT_FOUND", "Order not found.")
+        self._ensure_active(order)
+        return order, await self._items(order.id)
+
+        # ------------------------------------------------------------------ staff search (FR-3, AC-3.1)
     async def search(self, *, code: str | None, phone: str | None, name: str | None, created_from: datetime | None,
                      created_to: datetime | None, status: OrderStatus | None, page: int, page_size: int):
         q = select(Order)
@@ -203,7 +246,7 @@ class OrderService:
             res = await self.session.execute(select(OrderItem.order_id, func.count()).where(
                 OrderItem.order_id.in_([o.id for o in orders])).group_by(OrderItem.order_id))
             counts = {r[0]: r[1] for r in res}
-        rows = [{"order_id": o.id, "status": o.status, "payment_status": o.payment_status,
+        rows = [{"order_id": str(o.id), "status": o.status, "payment_status": o.payment_status,
                  "contact_name": o.contact_name, "contact_phone": o.contact_phone,
                  "item_count": counts.get(o.id, 0), "total": money(o.total),
                  "created_at": iso(o.created_at), "retention_expires_at": iso(o.retention_expires_at)}
@@ -215,14 +258,14 @@ class OrderService:
     # ------------------------------------------------------------------ file access (NFR-3, AC-7.2)
     async def file_for_download(self, order: Order, items: list[OrderItem], item_id: str, *,
                                 actor_type: ActorType, actor_id: str | None, ip: str) -> tuple[Path, OrderItem]:
-        item = next((i for i in items if i.id == item_id), None)
+        item = next((i for i in items if str(i.id) == str(item_id)), None)
         if item is None:
             raise AppError(404, "NOT_FOUND", "File not found in this order.")
         path = self.storage.path(item.storage_id)
         if not path.is_file():
             raise AppError(404, "NOT_FOUND", "File is no longer available.")
         record_audit(self.session, AuditAction.FILE_DOWNLOADED, actor_type=actor_type, actor_user_id=actor_id,
-                     order_id=order.id, client_ip=ip, details={"item_id": item.id})
+                     order_id=order.id, client_ip=ip, details={"item_id": str(item.id)})
         await self.session.commit()
         return path, item
 

@@ -27,14 +27,17 @@ def verify_password(password: str, hashed: str) -> bool:
 def generate_access_token(
     user_id: str,
     role: str,
+    token_version: int,
     secret_key: str,
     expires_minutes: int,
     algorithm: str,
 ) -> str:
+    """Issue a short-lived access JWT. `token_version` must match users.token_version or the token is rejected."""
     now = utcnow()
     payload = {
         "sub": user_id,
         "role": role,
+        "tv": int(token_version),
         "iat": now,
         "exp": now + timedelta(minutes=expires_minutes),
         "type": "access",

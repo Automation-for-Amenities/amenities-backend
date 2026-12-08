@@ -101,5 +101,5 @@ async def update_status(order_id: str, body: StatusIn, request: Request, who: Pr
     order, _ = await svc.get_active(order_id)
     prev, order = await svc.transition(order, body.status, actor_type=who.role, actor_id=who.user_id,
                                        ip=client_ip(request), note=body.note)
-    return ok(request, {"order_id": order.id, "previous_status": prev, "status": order.status,
+    return ok(request, {"order_id": str(order.id), "previous_status": prev, "status": order.status,
                         "updated_at": iso(order.updated_at)})

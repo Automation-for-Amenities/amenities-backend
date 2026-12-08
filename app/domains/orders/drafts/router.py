@@ -4,6 +4,8 @@ import json
 from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 
 from app.dependencies import get_draft_service
+from app.core.security import Principal, get_optional_principal
+from app.shared.enums import ActorType
 from app.domains.orders.drafts.models import Draft
 from app.domains.orders.drafts.schemas import (ApplySettingsIn, CreateDraftIn, ReorderIn, SettingsIn, SubmitIn)
 from app.domains.orders.drafts.service import DraftService
@@ -36,8 +38,11 @@ async def public_config(request: Request, service: DraftService = Depends(get_dr
 
 @router.post("/drafts", status_code=201)  # G-03 | FR-1, FR-11.10/.11, AC-9.13
 async def create_draft(request: Request, body: CreateDraftIn | None = None,
-                       service: DraftService = Depends(get_draft_service)):
-    draft, token = await service.create_draft(client_ip(request), body.default_settings if body else None)
+                       service: DraftService = Depends(get_draft_service),
+                       principal: Principal | None = Depends(get_optional_principal)):
+    owner = principal.user_id if principal and principal.role == ActorType.ACCOUNT_HOLDER else None
+    draft, token = await service.create_draft(
+        client_ip(request), body.default_settings if body else None, owner_user_id=owner)
     return ok(request, {**await service.view(draft), "draft_token": token}, 201)
 
 
@@ -102,10 +107,18 @@ async def apply_settings(body: ApplySettingsIn, request: Request, draft: Draft =
 @router.post("/drafts/{draft_id}/submit", status_code=201)  # G-11 | FR-11.13, AC-1.1, AC-9.1, AC-9.11
 async def submit(draft_id: str, body: SubmitIn, request: Request,
                  x_draft_token: str | None = Header(default=None),
-                 service: DraftService = Depends(get_draft_service)):
+                 service: DraftService = Depends(get_draft_service),
+                 principal: Principal | None = Depends(get_optional_principal)):
     # Locks the draft row so a concurrent second submit waits, then gets 410.
     draft = await service.authenticate(draft_id, x_draft_token, client_ip(request), lock=True)
+    # Prefer the JWT owner when present; otherwise keep any owner set at draft creation (FR-7).
+    owner = None
+    if principal and principal.role == ActorType.ACCOUNT_HOLDER:
+        owner = principal.user_id
+    elif draft.owner_user_id:
+        owner = draft.owner_user_id
     result = await service.submit(
         draft, contact=body.contact.model_dump() if body.contact else None,
-        payment_method=body.payment_method, recovery_pin=body.recovery_pin, client_ip=client_ip(request))
+        payment_method=body.payment_method, recovery_pin=body.recovery_pin, client_ip=client_ip(request),
+        owner_user_id=owner)
     return ok(request, result, 201)

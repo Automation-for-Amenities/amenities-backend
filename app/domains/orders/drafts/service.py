@@ -1,5 +1,6 @@
 """Draft + submission business logic (FR-1, FR-4.1, FR-5, FR-10, FR-11, FR-12). No HTTP here."""
 import asyncio
+from uuid import UUID
 import logging
 import contextlib
 from datetime import timedelta
@@ -23,7 +24,7 @@ from app.shared.enums import AuditAction, CodeStatus, OrderStatus, PaymentMethod
 from app.shared.exceptions import AppError, FieldError
 from app.shared.print_settings import PrintSettings
 from app.shared.responses import iso, money
-from app.shared.utils import (generate_pickup_code, generate_token, hash_pin, hash_token, new_id,
+from app.shared.utils import (generate_pickup_code, generate_token, hash_pin, hash_token, new_uuid, parse_uuid,
                               sanitize_filename, utcnow, verify_token)
 import secrets
 
@@ -47,7 +48,7 @@ class DraftService:
 
     def _item_dict(self, it: DraftItem) -> dict:
         s = PrintSettings.model_validate(it.settings)
-        return {"item_id": it.id, "position": it.position, "original_filename": it.original_filename,
+        return {"item_id": str(it.id), "position": it.position, "original_filename": it.original_filename,
                 "page_count": it.page_count, "page_count_source": it.page_count_source,
                 "settings": it.settings, "overridden": it.overridden,
                 "line_price": money(line_price(s, it.page_count, self.config.pricing))}
@@ -55,14 +56,16 @@ class DraftService:
     async def view(self, draft: Draft) -> dict:
         items = [self._item_dict(i) for i in await self._items(draft)]
         total = sum((Decimal(i["line_price"]) for i in items), Decimal("0.00"))
-        return {"draft_id": draft.id, "default_settings": draft.default_settings, "items": items,
+        return {"draft_id": str(draft.id), "default_settings": draft.default_settings, "items": items,
                 "pricing": {"currency": self.config.pricing.currency, "total": money(total)},
                 "expires_at": iso(draft.expires_at)}
 
     # ------------------------------------------------------------------ lifecycle
     async def create_draft(self, client_ip: str, provided_defaults: dict | None,
-                           owner_user_id: str | None = None) -> tuple[Draft, str]:
+                           owner_user_id: str | UUID | None = None) -> tuple[Draft, str]:
         cfg, now = self.config.drafts, utcnow()
+        if isinstance(owner_user_id, str):
+            owner_user_id = UUID(owner_user_id)
         active = await self.session.scalar(
             select(func.count()).select_from(Draft).where(
                 Draft.client_ip == client_ip, Draft.expires_at > now, Draft.absolute_expires_at > now))
@@ -74,7 +77,7 @@ class DraftService:
         token = generate_token()
         absolute = now + timedelta(hours=cfg.absolute_lifetime_hours)
         ttl = cfg.inactivity_ttl_minutes * 60
-        draft = Draft(id=new_id("drf"), token_hash=hash_token(token),
+        draft = Draft(id=new_uuid(), token_hash=hash_token(token),
                       default_settings=defaults.model_dump(mode="json"), client_ip=client_ip,
                       owner_user_id=owner_user_id, ttl_seconds=ttl, created_at=now, last_activity_at=now,
                       expires_at=min(now + timedelta(seconds=ttl), absolute), absolute_expires_at=absolute)
@@ -83,7 +86,7 @@ class DraftService:
         return draft, token
 
     async def _token_failed(self, ip: str, draft_id: str) -> None:
-        record_audit(self.session, AuditAction.DRAFT_TOKEN_FAILED, details={"draft_id": draft_id}, client_ip=ip)
+        record_audit(self.session, AuditAction.DRAFT_TOKEN_FAILED, details={"draft_id": str(draft_id)}, client_ip=ip)
         await self.session.commit()
 
     async def authenticate(self, draft_id: str, token: str | None, client_ip: str,
@@ -91,9 +94,14 @@ class DraftService:
         """Draft Token check (FR-11.11, AC-9.10) + lazy expiry (FR-11.12) + sliding extension."""
         if not token:
             raise AppError(401, "UNAUTHENTICATED", "Draft token required.")
-        draft = await self.session.get(Draft, draft_id, with_for_update=lock)
+        try:
+            did = parse_uuid(draft_id)
+        except ValueError:
+            await self._token_failed(client_ip, draft_id)
+            raise AppError(404, "NOT_FOUND", "Draft not found.")
+        draft = await self.session.get(Draft, did, with_for_update=lock)
         if draft is None:
-            tomb = await self.session.get(DraftTombstone, draft_id)
+            tomb = await self.session.get(DraftTombstone, did)
             if tomb is None:
                 await self._token_failed(client_ip, draft_id)
                 raise AppError(404, "NOT_FOUND", "Draft not found.")
@@ -125,7 +133,7 @@ class DraftService:
         await self.session.merge(DraftTombstone(draft_id=draft.id, token_hash=draft.token_hash,
                                                 reason=reason, created_at=utcnow()))
         record_audit(self.session, AuditAction.DRAFT_PURGED,
-                     details={"draft_id": draft.id, "reason": reason, "file_count": len(items)})
+                     details={"draft_id": str(draft.id), "reason": reason, "file_count": len(items)})
 
     # ------------------------------------------------------------------ items
     async def add_file(self, draft: Draft, filename: str | None, data: bytes, provided: dict,
@@ -155,7 +163,7 @@ class DraftService:
         storage_id = secrets.token_hex(16)
         await self.storage.save_staged(storage_id, data)
         try:
-            item = DraftItem(id=new_id("itm"), draft_id=draft.id,
+            item = DraftItem(id=new_uuid(), draft_id=draft.id,
                              position=(items[-1].position + 1) if items else 1, storage_id=storage_id,
                              original_filename=sanitize_filename(filename), size_bytes=len(data),
                              detected_type=ftype, page_count=pages, page_count_source=source,
@@ -167,7 +175,7 @@ class DraftService:
             await self.storage.delete("staging", storage_id)
             raise
         view = await self.view(draft)
-        return {"item": next(i for i in view["items"] if i["item_id"] == item.id), "pricing": view["pricing"]}
+        return {"item": next(i for i in view["items"] if i["item_id"] == str(item.id)), "pricing": view["pricing"]}
 
     async def _resolve_pages(self, data: bytes, ftype: str, declared: int | None) -> tuple[int, str]:
         """Page count, best source first: exact (PDF/images) -> local conversion -> customer-confirmed
@@ -196,7 +204,11 @@ class DraftService:
         raise AppError(422, "VALIDATION_ERROR", "Page count required.", details=[detail])
 
     async def _get_item(self, draft: Draft, item_id: str) -> DraftItem:
-        it = await self.session.get(DraftItem, item_id)
+        try:
+            iid = parse_uuid(item_id)
+        except ValueError:
+            raise AppError(404, "NOT_FOUND", "File not found in this draft.")
+        it = await self.session.get(DraftItem, iid)
         if it is None or it.draft_id != draft.id:
             raise AppError(404, "NOT_FOUND", "File not found in this draft.")
         return it
@@ -210,10 +222,10 @@ class DraftService:
 
     async def reorder(self, draft: Draft, item_ids: list[str]) -> dict:
         items = await self._items(draft)
-        if sorted(item_ids) != sorted(i.id for i in items):
+        if sorted(item_ids) != sorted(str(i.id) for i in items):
             raise AppError(422, "VALIDATION_ERROR", "Invalid order.",
                            details=[{"field": "item_ids", "message": "Must list every file of the draft exactly once."}])
-        by_id = {i.id: i for i in items}
+        by_id = {str(i.id): i for i in items}
         for pos, iid in enumerate(item_ids, start=1):
             by_id[iid].position = pos
         await self.session.commit()
@@ -225,7 +237,7 @@ class DraftService:
         errs: list[FieldError] = []
         for it in items:
             if not it.overridden:
-                errs += validate_settings(new, self.config.print_options, it.page_count, f"items.{it.id}.settings")
+                errs += validate_settings(new, self.config.print_options, it.page_count, f"items.{str(it.id)}.settings")
         raise_if(errs or validate_settings(new, self.config.print_options, None))
         dumped = new.model_dump(mode="json")
         draft.default_settings = dumped
@@ -251,12 +263,12 @@ class DraftService:
         if targets == "all":
             chosen = [i for i in items if i.id != src.id]
         else:
-            by_id = {i.id: i for i in items}
+            by_id = {str(i.id): i for i in items}
             missing = [t for t in targets if t not in by_id]
             if missing:
                 raise AppError(404, "NOT_FOUND", "File not found in this draft.")
-            chosen = [by_id[t] for t in dict.fromkeys(targets) if t != src.id]
-        clash = [i.id for i in chosen if i.overridden and i.settings != src.settings]
+            chosen = [by_id[t] for t in dict.fromkeys(targets) if t != str(src.id)]
+        clash = [str(i.id) for i in chosen if i.overridden and i.settings != src.settings]
         if clash and not confirm:  # FR-12.3
             raise AppError(409, "CONFIRMATION_REQUIRED", "Some files have their own settings.",
                            details=[{"field": "target_item_ids", "item_id": c,
@@ -264,19 +276,21 @@ class DraftService:
         s = PrintSettings.model_validate(src.settings)
         errs: list[FieldError] = []
         for it in chosen:
-            errs += validate_settings(s, self.config.print_options, it.page_count, f"items.{it.id}.settings")
+            errs += validate_settings(s, self.config.print_options, it.page_count, f"items.{str(it.id)}.settings")
         raise_if(errs)
         for it in chosen:
             it.settings, it.overridden = dict(src.settings), True
         await self.session.commit()
         view = await self.view(draft)
-        return {"updated_item_ids": [i.id for i in chosen], "items": view["items"], "pricing": view["pricing"]}
+        return {"updated_item_ids": [str(i.id) for i in chosen], "items": view["items"], "pricing": view["pricing"]}
 
     # ------------------------------------------------------------------ submit
     async def submit(self, draft: Draft, *, contact: dict | None, payment_method: PaymentMethod,
-                     recovery_pin: str | None, client_ip: str, owner_user_id: str | None = None) -> dict:
+                     recovery_pin: str | None, client_ip: str, owner_user_id: str | UUID | None = None) -> dict:
         """Atomic (FR-11.13, AC-9.11): revalidate, snapshot, promote files, create order, drop draft."""
         cfg = self.config
+        if isinstance(owner_user_id, str):
+            owner_user_id = UUID(owner_user_id)
         items = await self._items(draft)
         if not items:
             raise AppError(422, "VALIDATION_ERROR", "Empty order.",
@@ -285,9 +299,9 @@ class DraftService:
         lines: list[tuple[DraftItem, Decimal]] = []
         for it in items:
             s = PrintSettings.model_validate(it.settings)
-            errs += validate_settings(s, cfg.print_options, it.page_count, f"items.{it.id}.settings")
+            errs += validate_settings(s, cfg.print_options, it.page_count, f"items.{str(it.id)}.settings")
             if it.detected_type not in cfg.upload_limits.allowed_file_types:
-                errs.append(FieldError(f"items.{it.id}.file", "This file type is no longer allowed."))
+                errs.append(FieldError(f"items.{str(it.id)}.file", "This file type is no longer allowed."))
         raise_if(errs)
         for it in items:
             lines.append((it, line_price(PrintSettings.model_validate(it.settings), it.page_count, cfg.pricing)))
@@ -298,7 +312,7 @@ class DraftService:
             code = generate_pickup_code()
         status_token = generate_token(16)
         contact = contact or {}
-        order = Order(id=new_id("ord"), pickup_code=code, code_status=CodeStatus.ACTIVE.value,
+        order = Order(id=new_uuid(), pickup_code=code, code_status=CodeStatus.ACTIVE.value,
                       status_token=status_token, status=OrderStatus.AWAITING_PAYMENT.value,
                       payment_status=PaymentStatus.UNPAID.value, payment_method=payment_method.value,
                       contact_name=contact.get("name"), contact_phone=contact.get("phone"),

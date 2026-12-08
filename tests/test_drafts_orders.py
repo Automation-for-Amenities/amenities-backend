@@ -1,3 +1,4 @@
+from uuid import UUID
 import re
 from datetime import timedelta
 
@@ -136,7 +137,7 @@ async def test_draft_expiry_deletes_files(client, app):  # AC-9.9
     await upload(client, did, h)
     assert len(staged_files(app)) == 1
     async with app.state.sessionmaker() as s:
-        (await s.get(Draft, did)).expires_at = utcnow() - timedelta(seconds=1)
+        (await s.get(Draft, UUID(str(did)))).expires_at = utcnow() - timedelta(seconds=1)
         await s.commit()
     assert (await client.get(f"{API}/drafts/{did}", headers=h)).status_code == 410
     assert staged_files(app) == []
@@ -147,7 +148,7 @@ async def test_sweeper_purges_expired(client, app):  # AC-9.9, AC-4.2 (drafts)
     did, h = await new_draft(client)
     await upload(client, did, h)
     async with app.state.sessionmaker() as s:
-        (await s.get(Draft, did)).expires_at = utcnow() - timedelta(seconds=1)
+        (await s.get(Draft, UUID(str(did)))).expires_at = utcnow() - timedelta(seconds=1)
         await s.commit()
         svc = DraftService(s, await app.state.config_provider.get(), app.state.storage)
         assert await svc.purge_expired() == 1
@@ -158,11 +159,11 @@ async def test_extension_capped_by_absolute_lifetime(client, app):  # AC-9.9
     did, h = await new_draft(client)
     cap = utcnow() + timedelta(seconds=30)
     async with app.state.sessionmaker() as s:
-        (await s.get(Draft, did)).absolute_expires_at = cap
+        (await s.get(Draft, UUID(str(did)))).absolute_expires_at = cap
         await s.commit()
     assert (await client.get(f"{API}/drafts/{did}", headers=h)).status_code == 200
     async with app.state.sessionmaker() as s:
-        assert (await s.get(Draft, did)).expires_at <= cap
+        assert (await s.get(Draft, UUID(str(did)))).expires_at <= cap
 
 
 async def test_staging_limits(client, app):  # AC-9.13
@@ -185,7 +186,7 @@ async def test_draft_config_change_applies_to_new_drafts_only(client, app):  # A
     cfg.drafts.inactivity_ttl_minutes = 5
     did2, h2 = await new_draft(client)
     async with app.state.sessionmaker() as s:
-        d1, d2 = await s.get(Draft, did1), await s.get(Draft, did2)
+        d1, d2 = await s.get(Draft, UUID(str(did1))), await s.get(Draft, UUID(str(did2)))
         assert d1.ttl_seconds == 7200 and d2.ttl_seconds == 300
 
 

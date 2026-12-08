@@ -1,15 +1,27 @@
 import io
 import json
+import time as _time
+import uuid
+from uuid import UUID
 
+import jwt
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from pypdf import PdfWriter
 
 from app.config import Settings
+from app.domains.identity.models import User
+from app.domains.identity.security import hash_password
 from app.infrastructure.database.base import Base
 from app.main import create_app
+from app.shared.utils import utcnow
 
 API = "/api/v1/public"
+
+# Fixed users seeded in every test DB so auth() JWTs resolve against a real row + token_version.
+OPERATOR_ID = UUID("00000000-0000-4000-8000-000000000001")
+ADMIN_ID = UUID("00000000-0000-4000-8000-000000000002")
+ACCOUNT_HOLDER_ID = UUID("00000000-0000-4000-8000-000000000003")
 
 
 def make_pdf(pages: int) -> bytes:
@@ -25,6 +37,32 @@ def make_png(size: int) -> bytes:
     return b"\x89PNG\r\n\x1a\n" + b"0" * size
 
 
+async def _seed_staff_users(application) -> None:
+    """Insert operator/admin rows so auth() JWTs pass the token_version check."""
+    now = utcnow()
+    async with application.state.sessionmaker() as session:
+        for uid, role, phone, email, name in (
+            (OPERATOR_ID, "operator", "+27000000001", "operator@test.local", "Test Operator"),
+            (ADMIN_ID, "administrator", "+27000000002", "admin@test.local", "Test Admin"),
+            (ACCOUNT_HOLDER_ID, "account_holder", "+27000000003", "holder@test.local", "Test Holder"),
+        ):
+            session.add(
+                User(
+                    id=uid,
+                    full_name=name,
+                    phone=phone,
+                    email=email,
+                    password_hash=hash_password("test-password-not-used"),
+                    role=role,
+                    is_active=True,
+                    token_version=0,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+        await session.commit()
+
+
 @pytest_asyncio.fixture
 async def app(tmp_path):
     settings = Settings(
@@ -38,6 +76,7 @@ async def app(tmp_path):
     application = create_app(settings, database_url=f"sqlite+aiosqlite:///{tmp_path / 't.db'}")
     async with application.state.engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    await _seed_staff_users(application)
     yield application
     await application.state.engine.dispose()
 
@@ -70,24 +109,78 @@ def order_files(app):
     return list((app.state.settings.UPLOAD_PATH / "orders").iterdir())
 
 
-import time as _time
-import uuid
+def auth(app, role="operator", sub=None, token_version: int = 0):
+    """Staff/admin test JWT. Defaults to the seeded operator/admin user so token_version checks pass.
 
-import jwt
-
-
-def auth(app, role="operator", sub="usr_staff1"):
+    For a custom `sub`, the caller must ensure a matching User row exists with the same token_version
+    (see ensure_user).
+    """
     s = app.state.settings
-    token = jwt.encode({"sub": sub, "role": role, "exp": int(_time.time()) + 600}, s.SECRET_KEY, algorithm=s.ALGORITHM)
+    if sub is None:
+        if role == "administrator":
+            sub = str(ADMIN_ID)
+        elif role == "operator":
+            sub = str(OPERATOR_ID)
+        elif role == "account_holder":
+            sub = str(ACCOUNT_HOLDER_ID)
+        else:
+            sub = str(uuid.uuid4())
+    token = jwt.encode(
+        {
+            "sub": sub,
+            "role": role,
+            "tv": int(token_version),
+            "type": "access",
+            "exp": int(_time.time()) + 600,
+        },
+        s.SECRET_KEY,
+        algorithm=s.ALGORITHM,
+    )
     return {"Authorization": f"Bearer {token}"}
+
+
+async def ensure_user(app, user_id: str | UUID, role: str = "administrator", token_version: int = 0) -> str:
+    """Insert (or ignore) a user row so a custom auth(sub=...) JWT validates."""
+    uid = user_id if isinstance(user_id, UUID) else UUID(str(user_id))
+    now = utcnow()
+    async with app.state.sessionmaker() as session:
+        existing = await session.get(User, uid)
+        if existing is None:
+            session.add(
+                User(
+                    id=uid,
+                    full_name="Custom Test User",
+                    phone=f"+279{str(uid.int)[-9:]}",
+                    email=f"{uid.hex[:12]}@test.local",
+                    password_hash=hash_password("test-password-not-used"),
+                    role=role,
+                    is_active=True,
+                    token_version=token_version,
+                    created_at=now,
+                    updated_at=now,
+                )
+            )
+            await session.commit()
+        else:
+            existing.role = role
+            existing.token_version = token_version
+            existing.is_active = True
+            await session.commit()
+    return str(uid)
 
 
 def idem():
     return {"Idempotency-Key": uuid.uuid4().hex}
 
 
-async def submit_order(client, files=1, pages=2, contact=None, settings=None):
-    did, h = await new_draft(client)
+async def submit_order(client, files=1, pages=2, contact=None, settings=None, headers_extra=None):
+    """Create and submit an order. Pass headers_extra (e.g. Authorization) to attach an account owner."""
+    # Create draft with optional Bearer so owner_user_id is set at creation.
+    create_headers = dict(headers_extra or {})
+    r = await client.post(f"{API}/drafts", headers=create_headers)
+    assert r.status_code == 201, r.text
+    d = r.json()["data"]
+    did, h = d["draft_id"], {"X-Draft-Token": d["draft_token"], **create_headers}
     for i in range(files):
         r = await upload(client, did, h, name=f"doc{i}.pdf", pages=pages, settings=settings)
         assert r.status_code == 201, r.text
@@ -99,37 +192,42 @@ async def submit_order(client, files=1, pages=2, contact=None, settings=None):
     return r.json()["data"]
 
 
-# --- User authentication helpers ---
-async def register_user(client, customer_name="Test User", phone_number="+27123456789", email="test@example.com", password="password123"):
-    """Register a new user and return the token response."""
-    r = await client.post(
+# --- User authentication helpers (match current identity schemas) ---
+async def register_user(
+    client,
+    full_name="Test User",
+    phone="+27123456789",
+    email="test@example.com",
+    password="password12345",
+):
+    """Register a new user. Returns the raw response."""
+    return await client.post(
         f"{API}/auth/register",
         json={
-            "customer_name": customer_name,
-            "phone_number": phone_number,
+            "full_name": full_name,
+            "phone": phone,
             "email": email,
-            "password": password
-        }
+            "password": password,
+        },
     )
-    return r
 
 
-async def login_user(client, phone_number="+27123456789", password="password123"):
-    """Login a user and return the token response."""
-    r = await client.post(
+async def login_user(client, identifier="+27123456789", password="password12345"):
+    """Login a user. Returns the raw response."""
+    return await client.post(
         f"{API}/auth/login",
         json={
-            "phone_number": phone_number,
-            "password": password
-        }
+            "identifier": identifier,
+            "password": password,
+        },
     )
-    return r
 
 
-async def auth_user(client, phone_number="+27123456789", password="password123"):
-    """Register and login a user, returning the auth headers."""
-    await register_user(client, phone_number=phone_number, password=password)
-    r = await login_user(client, phone_number=phone_number, password=password)
+async def auth_user(client, phone="+27123456789", email="test@example.com", password="password12345"):
+    """Register and login a user, returning Authorization headers."""
+    r = await register_user(client, phone=phone, email=email, password=password)
+    assert r.status_code == 201, r.text
+    r = await login_user(client, identifier=phone, password=password)
     assert r.status_code == 200, r.text
     token = r.json()["data"]["access_token"]
     return {"Authorization": f"Bearer {token}"}

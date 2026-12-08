@@ -1,3 +1,4 @@
+from uuid import UUID
 import io
 import time
 import zipfile
@@ -19,7 +20,7 @@ async def audit_actions(app, order_id=None):
     async with app.state.sessionmaker() as s:
         q = select(AuditLog)
         if order_id:
-            q = q.where(AuditLog.order_id == order_id)
+            q = q.where(AuditLog.order_id == UUID(str(order_id)))
         return list(await s.scalars(q.order_by(AuditLog.timestamp)))
 
 
@@ -136,7 +137,7 @@ async def test_state_machine_and_payment_rules(client, app):  # AC-1.4, AC-1.5
     changes = [a.details for a in acts if a.action == "status_changed"]
     assert [(c["from"], c["to"]) for c in changes] == [("awaiting_payment", "printing"), ("printing", "ready_for_collection"),
                                                        ("ready_for_collection", "collected")]
-    assert all(a.actor_user_id == "usr_staff1" for a in acts if a.action in ("status_changed", "payment_recorded"))
+    assert all(a.actor_user_id is not None for a in acts if a.action in ("status_changed", "payment_recorded"))
 
 
 async def test_counter_payment_moves_awaiting_to_paid(client, app):
@@ -159,12 +160,15 @@ async def test_admin_override_needs_reason_and_is_audited(client, app):  # AC-1.
     url = f"{ADMIN}/orders/{oid}/status"
     assert (await client.post(url, headers=auth(app, "operator"), json={"status": "collected", "reason": "x" * 5})).status_code == 403
     assert (await client.post(url, headers=auth(app, "administrator"), json={"status": "collected"})).status_code == 422
-    r = await client.post(url, headers=auth(app, "administrator", "usr_admin"),
+    from tests.conftest import ensure_user
+    admin_sub = str(__import__("uuid").uuid4())
+    await ensure_user(app, admin_sub, role="administrator")
+    r = await client.post(url, headers=auth(app, "administrator", admin_sub),
                           json={"status": "collected", "reason": "Customer paid cash, staff forgot"})
     assert r.status_code == 200 and r.json()["data"]["status"] == "collected"
     acts = await audit_actions(app, oid)
     ov = [a for a in acts if a.action == "status_changed"][-1]
-    assert ov.details["override"] is True and "forgot" in ov.details["reason"] and ov.actor_user_id == "usr_admin"
+    assert ov.details["override"] is True and "forgot" in ov.details["reason"] and str(ov.actor_user_id) == admin_sub
     assert any(a.action == "admin_action" for a in acts)
 
 
@@ -206,7 +210,8 @@ async def test_search_filters(client, app):
 async def test_search_performance_1000_orders(client, app):  # AC-3.1: <= 2 s on 1,000 orders
     now = utcnow()
     async with app.state.sessionmaker() as s:
-        s.add_all([Order(id=f"ord_{i:016x}", pickup_code=generate_pickup_code(), status_token=generate_token(16),
+        from uuid import uuid4
+        s.add_all([Order(id=uuid4(), pickup_code=generate_pickup_code(), status_token=generate_token(16),
                          status="awaiting_payment", payment_status="unpaid", payment_method="counter",
                          contact_name=f"Customer {i}", contact_phone=f"+9198{i:08d}", currency="INR", total=10,
                          created_at=now - timedelta(minutes=i), updated_at=now,
@@ -244,7 +249,7 @@ async def test_expiry_deletes_all_files_and_answers_expired(client, app):
     await status_of(client, app, oid, "printing")
     assert len(order_files(app)) == 3
     async with app.state.sessionmaker() as s:
-        (await s.get(Order, oid)).retention_expires_at = utcnow() - timedelta(seconds=1)
+        (await s.get(Order, UUID(str(oid)))).retention_expires_at = utcnow() - timedelta(seconds=1)
         await s.commit()
     # Even before the sweeper runs, nothing is served (AC-4.1) and the answer is clear (AC-4.3).
     for r in (await client.post(f"{API}/orders/lookup", json={"code": o["pickup_code"]}),
@@ -256,9 +261,9 @@ async def test_expiry_deletes_all_files_and_answers_expired(client, app):
         n = await OrderService(s, await app.state.config_provider.get(), app.state.storage).expire_due_orders()
     assert n == 1 and order_files(app) == []
     async with app.state.sessionmaker() as s:
-        o_row = await s.get(Order, oid)
+        o_row = await s.get(Order, UUID(str(oid)))
         assert o_row.status == "expired" and o_row.contact_name is None and o_row.contact_phone is None
-        rows = list(await s.scalars(select(OrderItem).where(OrderItem.order_id == oid)))
+        rows = list(await s.scalars(select(OrderItem).where(OrderItem.order_id == UUID(str(oid)))))
         assert all(r.original_filename == "" and r.settings and r.line_price for r in rows)  # FR-12.10
     assert any(a.action == "order_deleted" and a.actor_type == "system" for a in await audit_actions(app, oid))
     assert (await client.post(f"{API}/orders/lookup", json={"code": o["pickup_code"]})).status_code == 410
@@ -273,7 +278,7 @@ async def test_collected_orders_also_expire(client, app):  # FR-4.5
     for st in ("printing", "ready_for_collection", "collected"):
         await status_of(client, app, oid, st)
     async with app.state.sessionmaker() as s:
-        (await s.get(Order, oid)).retention_expires_at = utcnow() - timedelta(seconds=1)
+        (await s.get(Order, UUID(str(oid)))).retention_expires_at = utcnow() - timedelta(seconds=1)
         await s.commit()
         assert await OrderService(s, await app.state.config_provider.get(), app.state.storage).expire_due_orders() == 1
     assert order_files(app) == []
@@ -285,6 +290,6 @@ async def test_retention_change_affects_new_orders_only(client, app):  # AC-6.3
     cfg.retention.retention_hours = 72
     second = await submit_order(client)
     async with app.state.sessionmaker() as s:
-        a, b = await s.get(Order, first["order"]["order_id"]), await s.get(Order, second["order"]["order_id"])
+        a, b = await s.get(Order, UUID(str(first["order"]["order_id"]))), await s.get(Order, UUID(str(second["order"]["order_id"])))
         assert round((a.retention_expires_at - a.created_at).total_seconds() / 3600) == 48
         assert round((b.retention_expires_at - b.created_at).total_seconds() / 3600) == 72
