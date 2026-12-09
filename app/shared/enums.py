@@ -61,6 +61,7 @@ class AuditAction(StrEnum):  # FR-10
     PAYMENT_RECORDED = "payment_recorded"
     STATUS_CHANGED = "status_changed"
     FILE_PRINTED = "file_printed"
+    PRINT_SUBMITTED = "print_submitted"  # S-07 | FR-3, FR-12.9
     FILE_DOWNLOADED = "file_downloaded"
     ORDER_DELETED = "order_deleted"
     PRESET_CREATED = "preset_created"  # H-06 | FR-7, AC-5.4

@@ -1,5 +1,5 @@
 """Operator/staff endpoints S-01..S-05, S-08..S-10 (API Catalogue 2.4). Auth: Bearer JWT, role
-operator or administrator (FR-9, AC-3.3). S-06/S-07 (printers, print queue) come with the printing domain."""
+operator or administrator (FR-9, AC-3.3). S-06/S-07 live in app.domains.printing.router."""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Header, Query, Request

@@ -7,6 +7,8 @@ from app.domains.identity.services import IdentityService
 from app.domains.orders.orders.service import OrderService
 from app.domains.orders.orders.preset_service import PresetService
 from app.domains.orders.drafts.service import DraftService
+from app.domains.printing.service import PrintingService
+from app.domains.printing.queue import LocalSpoolQueue
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -40,3 +42,15 @@ async def get_identity_service(
         await st.config_provider.get(),
         st.settings,
     )
+
+async def get_printing_service(
+    request: Request, session: AsyncSession = Depends(get_session),
+) -> PrintingService:
+    st = request.app.state
+    spool = getattr(st, "print_spool", None)
+    if spool is None:
+        from pathlib import Path
+        root = Path(getattr(st.settings, "STORAGE_ROOT", "/tmp/printshop"))
+        spool = LocalSpoolQueue(root / "spool")
+        st.print_spool = spool
+    return PrintingService(session, await st.config_provider.get(), st.storage, spool)
