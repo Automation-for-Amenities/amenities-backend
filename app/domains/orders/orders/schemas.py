@@ -32,3 +32,18 @@ class AdminStatusIn(BaseModel):
 class PrintedIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     printed: bool
+
+
+class PresetIn(BaseModel):
+    """H-06 / H-07 body: named Print Settings snapshot (FR-7, AC-5.4)."""
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=80)
+    settings: dict
+
+
+class ApplyPresetIn(BaseModel):
+    """H-09 body: apply a saved preset to one or more draft items (FR-12.4, AC-5.4)."""
+    model_config = ConfigDict(extra="forbid")
+    preset_id: str
+    target_item_ids: list[str] | None = None  # None / omit → all items
+    confirm_overwrite: bool = False

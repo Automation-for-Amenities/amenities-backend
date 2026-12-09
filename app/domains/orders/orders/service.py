@@ -16,11 +16,11 @@ from app.domains.orders.orders.models import Order, OrderItem, Payment
 from app.domains.orders.orders.state_machine import ALLOWED, STAFF_TARGETS
 from app.domains.orders.orders.views import staff_order_view
 from app.infrastructure.storage.local import LocalFileStorage
-from app.shared.enums import ActorType, AuditAction, OrderStatus, PaymentMethod, PaymentStatus
+from app.shared.enums import ActorType, AuditAction, CodeStatus, OrderStatus, PaymentMethod, PaymentStatus
 from app.shared.exceptions import AppError, FieldError, validation_error
 from app.shared.rate_limit import FailureLimiter
 from app.shared.responses import iso, money
-from app.shared.utils import new_uuid, normalize_pickup_code, parse_uuid, utcnow
+from app.shared.utils import generate_pickup_code, new_uuid, normalize_pickup_code, parse_uuid, utcnow
 
 EXPIRED_MSG = "This order has expired and is no longer available."
 
@@ -291,6 +291,71 @@ class OrderService:
                      order_id=order.id, client_ip=ip, details={"archive": True, "file_count": len(items)})
         await self.session.commit()
         return tmp, size
+
+    # ------------------------------------------------------------------ code regenerate / revoke (H-03, H-04 | FR-7, AC-5.3)
+    async def _owned_active_order(self, owner_user_id: str | UUID, order_id: str | UUID) -> Order:
+        """Load order owned by the account holder; 404 if missing/not owned, 410 if expired."""
+        oid = parse_uuid(owner_user_id)
+        try:
+            order_uuid = parse_uuid(order_id)
+        except ValueError:
+            raise AppError(404, "NOT_FOUND", "Order not found.")
+        order = await self.session.get(Order, order_uuid)
+        if order is None or order.owner_user_id != oid:
+            raise AppError(404, "NOT_FOUND", "Order not found.")
+        self._ensure_active(order)
+        return order
+
+    async def regenerate_code(
+        self, owner_user_id: str | UUID, order_id: str | UUID, *, client_ip: str | None = None,
+    ) -> dict:
+        """H-03: issue a new high-entropy pickup code; the previous code stops working immediately."""
+        order = await self._owned_active_order(owner_user_id, order_id)
+        if order.code_status == CodeStatus.REVOKED.value:
+            # Allow regenerate after revoke — owner gets a fresh active code.
+            pass
+
+        code = generate_pickup_code()
+        while await self.session.scalar(
+            select(func.count()).select_from(Order).where(Order.pickup_code == code)
+        ):
+            code = generate_pickup_code()
+
+        previous = order.pickup_code
+        order.pickup_code = code
+        order.code_status = CodeStatus.ACTIVE.value
+        order.updated_at = utcnow()
+        record_audit(
+            self.session, AuditAction.CODE_REGENERATED,
+            actor_type=ActorType.ACCOUNT_HOLDER, actor_user_id=owner_user_id,
+            order_id=order.id, client_ip=client_ip,
+            details={"previous_code_prefix": previous[:4] if previous else None},
+        )
+        await self.session.commit()
+        return {
+            "order_id": str(order.id),
+            "pickup_code": code,
+            "previous_code_invalidated": True,
+        }
+
+    async def revoke_code(
+        self, owner_user_id: str | UUID, order_id: str | UUID, *, client_ip: str | None = None,
+    ) -> dict:
+        """H-04: invalidate the pickup code without issuing a replacement (AC-5.3)."""
+        order = await self._owned_active_order(owner_user_id, order_id)
+        if order.code_status == CodeStatus.REVOKED.value:
+            raise AppError(409, "ALREADY_REVOKED", "Pickup code is already revoked.")
+
+        order.code_status = CodeStatus.REVOKED.value
+        order.updated_at = utcnow()
+        record_audit(
+            self.session, AuditAction.CODE_REVOKED,
+            actor_type=ActorType.ACCOUNT_HOLDER, actor_user_id=owner_user_id,
+            order_id=order.id, client_ip=client_ip,
+            details={},
+        )
+        await self.session.commit()
+        return {"order_id": str(order.id), "code_status": CodeStatus.REVOKED.value}
 
     # ------------------------------------------------------------------ retention (FR-5, FR-4.5, FR-12.10)
     async def expire_due_orders(self, batch: int = 100) -> int:

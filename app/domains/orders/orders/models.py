@@ -64,3 +64,15 @@ class Payment(Base):  # FR-11.8: recorded against the order as a whole
     idempotency_key: Mapped[str] = mapped_column(String(64))
     recorded_by: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))  # staff user id; None = customer/online
     recorded_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class PrintPreset(Base):  # FR-7, AC-5.4 — account-holder saved Print Settings
+    __tablename__ = "print_presets"
+    __table_args__ = (UniqueConstraint("owner_user_id", "name"),)
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
+    owner_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    settings: Mapped[dict] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime, nullable=False)

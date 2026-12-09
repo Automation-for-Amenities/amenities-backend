@@ -284,6 +284,47 @@ class DraftService:
         view = await self.view(draft)
         return {"updated_item_ids": [str(i.id) for i in chosen], "items": view["items"], "pricing": view["pricing"]}
 
+    async def apply_preset(
+        self, draft: Draft, settings: dict, targets: list[str] | None, confirm: bool,
+    ) -> dict:
+        """H-09 | FR-12.4, AC-5.4: apply a saved preset's settings to one file or all files of a draft."""
+        items = await self._items(draft)
+        if not items:
+            raise AppError(422, "VALIDATION_ERROR", "Draft has no files.",
+                           details=[{"field": "target_item_ids", "message": "Upload a file first."}])
+
+        if targets is None:
+            chosen = list(items)
+        else:
+            by_id = {str(i.id): i for i in items}
+            missing = [t for t in targets if t not in by_id]
+            if missing:
+                raise AppError(404, "NOT_FOUND", "File not found in this draft.")
+            chosen = [by_id[t] for t in dict.fromkeys(targets)]
+
+        dumped = PrintSettings.model_validate(settings).model_dump(mode="json")
+        clash = [str(i.id) for i in chosen if i.overridden and i.settings != dumped]
+        if clash and not confirm:
+            raise AppError(409, "CONFIRMATION_REQUIRED", "Some files have their own settings.",
+                           details=[{"field": "target_item_ids", "item_id": c,
+                                     "message": "Would overwrite individually set options."} for c in clash])
+
+        s = PrintSettings.model_validate(settings)
+        errs: list[FieldError] = []
+        for it in chosen:
+            errs += validate_settings(s, self.config.print_options, it.page_count, f"items.{str(it.id)}.settings")
+        raise_if(errs)
+        for it in chosen:
+            it.settings, it.overridden = dict(dumped), True
+        # Caller commits so audit (H-09) can share the same transaction.
+        await self.session.flush()
+        view = await self.view(draft)
+        return {
+            "updated_item_ids": [str(i.id) for i in chosen],
+            "items": view["items"],
+            "pricing": view["pricing"],
+        }
+
     # ------------------------------------------------------------------ submit
     async def submit(self, draft: Draft, *, contact: dict | None, payment_method: PaymentMethod,
                      recovery_pin: str | None, client_ip: str, owner_user_id: str | UUID | None = None) -> dict:
