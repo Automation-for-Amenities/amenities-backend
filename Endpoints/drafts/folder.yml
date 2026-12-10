@@ -1,0 +1,15 @@
+info:
+  name: drafts
+  type: folder
+  seq: 1
+
+request:
+  headers:
+    - name: X-Draft-Token
+      value: enEV3iM9RnQp_CpHiEcGlZzEIPhVg6v3U3oMyqYzeO8
+      disabled: true
+  auth: inherit
+  variables:
+    - name: draft_id
+      value: drf_5a5a4660fe5c8421
+      disabled: true

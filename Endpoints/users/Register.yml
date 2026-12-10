@@ -1,0 +1,25 @@
+info:
+  name: Register
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{API_V1}}/auth/register"
+  body:
+    type: json
+    data: |-
+      {
+      "full_name": "Operator",
+      "phone": "+919876543214",
+      "email": "operator@gmail.com",
+      "password": "12345678910"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

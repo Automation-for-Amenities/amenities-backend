@@ -1,0 +1,32 @@
+info:
+  name: Create
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{API_V1}}/public/drafts"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        // const response = res.getBody();
+
+        if(res.getStatus() == 201){
+          const data = res.getBody().data;
+          const draftToken = data.draft_token;
+          const draftId = data.draft_id;
+          
+          bru.setEnvVar("draft_id", draftId );
+          bru.setEnvVar("draft_token", draftToken);
+          
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

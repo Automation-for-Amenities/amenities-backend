@@ -1,0 +1,24 @@
+info:
+  name: Apply Settings
+  type: http
+  seq: 12
+
+http:
+  method: POST
+  url: "{{API_V1}}/public/drafts/{{draft_id}}/apply-settings"
+  body:
+    type: json
+    data: |-
+      {
+        "source_item_id": "itm_1d553aad34a9dbb1",
+        "target_item_ids": "all",
+        "confirm_overwrite": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

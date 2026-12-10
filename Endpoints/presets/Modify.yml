@@ -1,0 +1,36 @@
+info:
+  name: Modify
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: "{{ME}}/presets/:presetsId"
+  params:
+    - name: presetsId
+      value: b485de6f-5dde-4719-b3e2-2aea37f5e96b
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "name": "Thesis copies",
+        "settings": {
+          "paper_size": "A3",
+          "colour_mode": "bw",
+          "sides": "double_long_edge",
+          "copies": 1,
+          "orientation": "auto",
+          "page_range": "all",
+          "pages_per_sheet": 1,
+          "finishing": "none"
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

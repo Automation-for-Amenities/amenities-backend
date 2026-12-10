@@ -1,0 +1,31 @@
+info:
+  name: Default Settings
+  type: http
+  seq: 11
+
+http:
+  method: PUT
+  url: "{{API_V1}}/public/drafts/{{draft_id}}/default-settings"
+  body:
+    type: json
+    data: |-
+      {
+        "settings": {
+          "paper_size": "A4",
+          "colour_mode": "bw",
+          "sides": "double_long_edge",
+          "copies": 2,
+          "orientation": "auto",
+          "page_range": "all",
+          "pages_per_sheet": 1,
+          "finishing": "none"
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

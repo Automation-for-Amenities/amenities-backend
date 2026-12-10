@@ -1,0 +1,18 @@
+info:
+  name: G-06 Remove File
+  type: http
+  seq: 8
+
+http:
+  method: DELETE
+  url: "{{API_V1}}/public/drafts/{{draft_id}}/files/{{item_id}}"
+  headers:
+    - name: X-Draft-Token
+      value: "{{draft_token}}"
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

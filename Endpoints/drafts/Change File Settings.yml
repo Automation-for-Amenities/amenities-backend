@@ -1,0 +1,35 @@
+info:
+  name: Change File Settings
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: "{{API_V1}}/public/drafts/{{draft_id}}/files/:item_id/settings"
+  params:
+    - name: item_id
+      value: itm_1d553aad34a9dbb1
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "settings": {
+          "paper_size": "A4",
+          "colour_mode": "colour",
+          "sides": "single",
+          "copies": 1,
+          "orientation": "portrait",
+          "page_range": "1",
+          "pages_per_sheet": 1,
+          "finishing": "none"
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

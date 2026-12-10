@@ -1,0 +1,22 @@
+name: FastAPI
+variables:
+  - name: BASE_URL
+    value: http://localhost:8000
+  - name: API_V1
+    value: "{{BASE_URL}}/api/v1"
+  - name: access_token
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0Nzg2OTQ5Ny1hZTEzLTQ3YTctOTNkYy1lMmI4ZDFhODg4NmYiLCJyb2xlIjoib3BlcmF0b3IiLCJ0diI6MCwiaWF0IjoxNzk2OTIxNDE0LCJleHAiOjE3OTY5MjMyMTQsInR5cGUiOiJhY2Nlc3MifQ.D4XKh2ge5LbWtGT-4fsJKhn17hAucjkNMJTkPKVG_-E
+  - name: refresh_token
+    value: 70u5KMIF3UiWwG_w_qTiICl0k-wDQhTpbPIG_q3m5Mrhc2cYTZHK5N0-tqaFsiW7
+  - name: draft_id
+    value: d79b9ae8-52b7-46d7-b10a-3f8f5f40b04d
+  - name: draft_token
+    value: _2RRaN4OrDuK158R-K_OL0qJ3vOywma2t9wY0pXGq4w
+  - name: ADMIN_URL
+    value: "{{API_V1}}/admin"
+  - name: STAFF_URL
+    value: "{{API_V1}}/staff"
+  - name: ME
+    value: "{{API_V1}}/me"
+  - name: pickup_code
+    value: TTEW-SBKZ-CGPC
