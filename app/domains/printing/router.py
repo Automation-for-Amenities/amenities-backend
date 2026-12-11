@@ -14,12 +14,16 @@ from app.shared.responses import ok
 
 router = APIRouter(prefix="/staff", tags=["staff"])
 
+_get_printing_svc = Depends(get_printing_service)
+_get_order_svc = Depends(get_order_service)
+_staff_only = Depends(staff_only)
+
 
 @router.get("/printers")  # S-06 | FR-3, FR-12.9, AC-9.8
 async def list_printers(
     request: Request,
-    who: Principal = Depends(staff_only),
-    svc: PrintingService = Depends(get_printing_service),
+    who: Principal = _staff_only,
+    svc: PrintingService = _get_printing_svc,
 ):
     return ok(request, {"printers": svc.list_printers()})
 
@@ -30,9 +34,9 @@ async def submit_print(
     body: PrintRequestIn,
     request: Request,
     idempotency_key: str = Header(..., min_length=8, max_length=64),
-    who: Principal = Depends(staff_only),
-    orders: OrderService = Depends(get_order_service),
-    printing: PrintingService = Depends(get_printing_service),
+    who: Principal = _staff_only,
+    orders: OrderService = _get_order_svc,
+    printing: PrintingService = _get_printing_svc,
 ):
     order, _ = await orders.get_active(order_id)
     data = await printing.submit_print(
