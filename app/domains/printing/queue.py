@@ -67,10 +67,11 @@ def map_settings(settings: dict, printer: PrinterConfig) -> MappedJob:
     applied.append("page_range")
     applied.append("pages_per_sheet")
 
-    if values["finishing"] != "none" and values["finishing"] == "staple" and not caps.staple:
-        flagged.append({"setting": "finishing", "value": values["finishing"],
+    finishing = values["finishing"]
+    if finishing == "staple" and not caps.staple:
+        flagged.append({"setting": "finishing", "value": finishing,
                         "reason": "Printer cannot staple automatically."})
-    elif values["finishing"] != "none" and values["finishing"] not in ("none", "staple"):
+    elif finishing not in {"none", "staple"}:
         flagged.append({"setting": "finishing", "value": values["finishing"],
                         "reason": "Finishing option is not available on this printer."})
     else:

@@ -14,7 +14,7 @@ from app.core.config_schema import SystemConfig
 from app.domains.administration.audit import record_audit
 from app.domains.orders.orders.models import Order, OrderItem, Payment
 from app.domains.orders.orders.state_machine import ALLOWED, STAFF_TARGETS
-from app.domains.orders.orders.views import staff_order_view
+from app.domains.orders.orders.views import history_list_item, staff_order_view
 from app.infrastructure.storage.local import LocalFileStorage
 from app.shared.enums import ActorType, AuditAction, CodeStatus, OrderStatus, PaymentMethod, PaymentStatus
 from app.shared.exceptions import AppError, FieldError, validation_error
@@ -25,8 +25,18 @@ from app.shared.utils import generate_pickup_code, new_uuid, normalize_pickup_co
 EXPIRED_MSG = "This order has expired and is no longer available."
 
 
-def _like(v: str) -> str:
-    return v.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+def _like(value: str) -> str:
+    """Escape SQL LIKE wildcards so search terms are treated as literal text."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
+def _page_metadata(page: int, page_size: int, total: int) -> dict:
+    return {
+        "page": page,
+        "page_size": page_size,
+        "total_items": total,
+        "total_pages": max(1, -(-total // page_size)),
+    }
 
 
 class OrderService:
@@ -38,6 +48,18 @@ class OrderService:
     async def _items(self, order_id: str) -> list[OrderItem]:
         return list((await self.session.scalars(
             select(OrderItem).where(OrderItem.order_id == order_id).order_by(OrderItem.position))))
+
+    async def _item_counts(self, orders: list[Order]) -> dict[str, int]:
+        """Return file counts for a page of orders using one grouped query."""
+        if not orders:
+            return {}
+
+        result = await self.session.execute(
+            select(OrderItem.order_id, func.count())
+            .where(OrderItem.order_id.in_([order.id for order in orders]))
+            .group_by(OrderItem.order_id)
+        )
+        return {order_id: count for order_id, count in result}
 
     @staticmethod
     def _ensure_active(order: Order) -> None:
@@ -195,28 +217,13 @@ class OrderService:
         total = await self.session.scalar(select(func.count()).select_from(q.subquery())) or 0
         orders = list(await self.session.scalars(
             q.order_by(Order.created_at.desc()).offset((page - 1) * page_size).limit(page_size)))
-        counts: dict[str, int] = {}
-        if orders:
-            res = await self.session.execute(select(OrderItem.order_id, func.count()).where(
-                OrderItem.order_id.in_([o.id for o in orders])).group_by(OrderItem.order_id))
-            counts = {r[0]: r[1] for r in res}
-        from app.domains.orders.orders.views import history_list_item
-        rows = [history_list_item(o, counts.get(o.id, 0)) for o in orders]
-        meta = {"page": page, "page_size": page_size, "total_items": total,
-                "total_pages": max(1, -(-total // page_size))}
-        return rows, meta
+        counts = await self._item_counts(orders)
+        rows = [history_list_item(order, counts.get(order.id, 0)) for order in orders]
+        return rows, _page_metadata(page, page_size, total)
 
     async def get_owned(self, owner_user_id: str | UUID, order_id: str | UUID) -> tuple[Order, list[OrderItem]]:
-        """H-02: owner-only detail. 404 if not owned; 410 if expired (AC-4.3)."""
-        oid = parse_uuid(owner_user_id)
-        try:
-            order_uuid = parse_uuid(order_id)
-        except ValueError:
-            raise AppError(404, "NOT_FOUND", "Order not found.")
-        order = await self.session.get(Order, order_uuid)
-        if order is None or order.owner_user_id != oid:
-            raise AppError(404, "NOT_FOUND", "Order not found.")
-        self._ensure_active(order)
+        """Return an active order only when it belongs to the supplied account."""
+        order = await self._owned_active_order(owner_user_id, order_id)
         return order, await self._items(order.id)
 
         # ------------------------------------------------------------------ staff search (FR-3, AC-3.1)
@@ -241,19 +248,22 @@ class OrderService:
         total = await self.session.scalar(select(func.count()).select_from(q.subquery())) or 0
         orders = list(await self.session.scalars(
             q.order_by(Order.created_at.desc()).offset((page - 1) * page_size).limit(page_size)))
-        counts: dict[str, int] = {}
-        if orders:
-            res = await self.session.execute(select(OrderItem.order_id, func.count()).where(
-                OrderItem.order_id.in_([o.id for o in orders])).group_by(OrderItem.order_id))
-            counts = {r[0]: r[1] for r in res}
-        rows = [{"order_id": str(o.id), "status": o.status, "payment_status": o.payment_status,
-                 "contact_name": o.contact_name, "contact_phone": o.contact_phone,
-                 "item_count": counts.get(o.id, 0), "total": money(o.total),
-                 "created_at": iso(o.created_at), "retention_expires_at": iso(o.retention_expires_at)}
-                for o in orders]
-        meta = {"page": page, "page_size": page_size, "total_items": total,
-                "total_pages": max(1, -(-total // page_size))}
-        return rows, meta
+        counts = await self._item_counts(orders)
+        rows = [
+            {
+                "order_id": str(order.id),
+                "status": order.status,
+                "payment_status": order.payment_status,
+                "contact_name": order.contact_name,
+                "contact_phone": order.contact_phone,
+                "item_count": counts.get(order.id, 0),
+                "total": money(order.total),
+                "created_at": iso(order.created_at),
+                "retention_expires_at": iso(order.retention_expires_at),
+            }
+            for order in orders
+        ]
+        return rows, _page_metadata(page, page_size, total)
 
     # ------------------------------------------------------------------ file access (NFR-3, AC-7.2)
     async def file_for_download(self, order: Order, items: list[OrderItem], item_id: str, *,
@@ -311,10 +321,6 @@ class OrderService:
     ) -> dict:
         """H-03: issue a new high-entropy pickup code; the previous code stops working immediately."""
         order = await self._owned_active_order(owner_user_id, order_id)
-        if order.code_status == CodeStatus.REVOKED.value:
-            # Allow regenerate after revoke — owner gets a fresh active code.
-            pass
-
         code = generate_pickup_code()
         while await self.session.scalar(
             select(func.count()).select_from(Order).where(Order.pickup_code == code)

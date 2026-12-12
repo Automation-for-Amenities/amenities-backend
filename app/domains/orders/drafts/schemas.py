@@ -30,7 +30,7 @@ class ApplySettingsIn(BaseModel):
 
 class ContactIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    name: str | None = Field(default=None, max_length=100)
+    full_name: str | None = Field(default=None, max_length=100)
     phone: str | None = None
 
     @field_validator("phone")

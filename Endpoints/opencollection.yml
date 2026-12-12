@@ -1,7 +1,7 @@
 opencollection: 1.0.0
 
 info:
-  name: Amenities
+  name: Amenities Endpoints
 config:
   proxy:
     inherit: true

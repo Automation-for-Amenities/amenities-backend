@@ -6,9 +6,9 @@ import secrets
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-# 31 unambiguous symbols (no 0/O/1/I/L). 12 symbols => 31^12 ≈ 2^59.4 (NFR-3, AC-7.1)
+# 31 unambiguous symbols (no 0/O/1/I/L). 6 symbols => 31^6 ≈ 2^29.7 (NFR-3, AC-7.1)
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
-CODE_LENGTH = 12
+CODE_LENGTH = 6
 
 
 def utcnow() -> datetime:
@@ -44,7 +44,7 @@ def verify_token(token: str, token_hash: str) -> bool:
 
 def generate_pickup_code() -> str:
     raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
-    return "-".join(raw[i:i + 4] for i in range(0, CODE_LENGTH, 4))
+    return "-".join(raw[i:i + 3] for i in range(0, CODE_LENGTH, 3))
 
 
 def normalize_pickup_code(value: str) -> str | None:

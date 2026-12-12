@@ -1,8 +1,8 @@
 """Application services for registration and the complete token lifecycle."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import IntegrityError
@@ -47,6 +47,20 @@ class IdentityService:
             "user": {"user_id": str(user.id), "full_name": user.full_name, "role": user.role},
         }
 
+    def _build_refresh_token_record(
+        self,
+        user_id: UUID,
+        raw_token: str,
+        issued_at: datetime,
+    ) -> RefreshToken:
+        return RefreshToken(
+            id=new_uuid(),
+            user_id=user_id,
+            token_hash=hash_refresh_token(raw_token),
+            expires_at=issued_at + timedelta(days=self.settings.REFRESH_TOKEN_EXPIRE_DAYS),
+            created_at=issued_at,
+        )
+
     async def register(self, data: dict[str, Any]) -> User:
         existing = await self.session.scalar(
             select(User).where(or_(User.email == data["email"], User.phone == data["phone"]))
@@ -88,10 +102,7 @@ class IdentityService:
 
         refresh_token = generate_refresh_token()
         now = utcnow()
-        self.session.add(RefreshToken(
-            id=new_uuid(), user_id=user.id, token_hash=hash_refresh_token(refresh_token),
-            expires_at=now + timedelta(days=self.settings.REFRESH_TOKEN_EXPIRE_DAYS), created_at=now,
-        ))
+        self.session.add(self._build_refresh_token_record(user.id, refresh_token, now))
         await self.session.commit()
         return self._token_response(user, refresh_token)
 
@@ -113,10 +124,7 @@ class IdentityService:
         # Rotate atomically: the presented token becomes unusable when the replacement is stored.
         record.revoked_at = now
         replacement = generate_refresh_token()
-        self.session.add(RefreshToken(
-            id=new_uuid(), user_id=user.id, token_hash=hash_refresh_token(replacement),
-            expires_at=now + timedelta(days=self.settings.REFRESH_TOKEN_EXPIRE_DAYS), created_at=now,
-        ))
+        self.session.add(self._build_refresh_token_record(user.id, replacement, now))
         await self.session.commit()
         # Access token carries the *current* token_version so a logout on another device
         # invalidates this access token on the next request (and after refresh too).

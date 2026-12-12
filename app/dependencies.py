@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,10 +37,11 @@ async def get_identity_service(
     session: AsyncSession = Depends(get_session),
 ) -> IdentityService:
     st = request.app.state
+    config = await st.config_provider.get()
 
     return IdentityService(
         session,
-        await st.config_provider.get(),
+        config,
         st.settings,
     )
 
@@ -49,7 +51,6 @@ async def get_printing_service(
     st = request.app.state
     spool = getattr(st, "print_spool", None)
     if spool is None:
-        from pathlib import Path
         root = Path(getattr(st.settings, "STORAGE_ROOT", "/tmp/printshop"))
         spool = LocalSpoolQueue(root / "spool")
         st.print_spool = spool

@@ -8,15 +8,7 @@ http:
   url: "{{API_V1}}/public/drafts/{{draft_id}}/submit"
   body:
     type: json
-    data: |-
-      {
-        "contact": {
-          "name": "Ravi Kumar",
-          "phone": "+919876543210"
-        },
-        "payment_method": "counter",
-        "recovery_pin": "4821"
-      }
+    data: ""
   auth: inherit
 
 runtime:
