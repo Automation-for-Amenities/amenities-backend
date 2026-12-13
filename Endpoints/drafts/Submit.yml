@@ -8,7 +8,7 @@ http:
   url: "{{API_V1}}/public/drafts/{{draft_id}}/submit"
   body:
     type: json
-    data: ""
+    data: "{}"
   auth: inherit
 
 runtime:
