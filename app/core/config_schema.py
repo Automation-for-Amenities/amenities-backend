@@ -78,9 +78,12 @@ class PrinterCapabilities(BaseModel):
 
 class PrinterConfig(BaseModel):
     """Configured local/LAN printer or virtual queue (S-06, FR-12.9)."""
+    id: str
     printer_id: str
     name: str
     status: str = "online"  # online | offline | error
+    # CUPS queue name on the print server; defaults to printer_id when unset.
+    cups_queue: str | None = None
     capabilities: PrinterCapabilities = PrinterCapabilities()
 
 
@@ -90,24 +93,8 @@ class SystemConfig(BaseModel):
     print_options: PrintOptions = PrintOptions()
     drafts: DraftConfig = DraftConfig()
     pricing: PricingConfig = PricingConfig()
-    printers: list[PrinterConfig] = Field(default_factory=lambda: [
-        PrinterConfig(
-            printer_id="prn_01",
-            name="Front Desk A4 Laser",
-            status="online",
-            capabilities=PrinterCapabilities(
-                paper_sizes=["A4", "A5"], colour=True, duplex=True, staple=False,
-            ),
-        ),
-        PrinterConfig(
-            printer_id="prn_pdf",
-            name="Virtual PDF Queue",
-            status="online",
-            capabilities=PrinterCapabilities(
-                paper_sizes=["A4", "A3", "A5"], colour=True, duplex=True, staple=True,
-            ),
-        ),
-    ])
+    # Catalog is admin-managed in DB (see printers table + admin CRUD). No hard-coded shops.
+    printers: list[PrinterConfig] = Field(default_factory=list)
 
 
 class ConfigProvider(Protocol):

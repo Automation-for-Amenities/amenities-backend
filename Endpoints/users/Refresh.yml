@@ -10,9 +10,26 @@ http:
     type: json
     data: |-
       {
-        "refresh_token":  "{{refreshToken}}"
+        "refresh_token":  "{{refresh_token}}"
       }
   auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const response = res.getBody();
+
+        if (res.getStatus() === 200) {
+            const data = response.data;
+            const access_token = data.access_token;
+            const refresh_token = data.refresh_token;
+
+            bru.setEnvVar("access_token", access_token);
+            bru.setEnvVar("refresh_token", refresh_token);
+
+            console.log("Access token saved successfully");
+        }
 
 settings:
   encodeUrl: true

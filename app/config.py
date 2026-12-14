@@ -62,6 +62,12 @@ class Settings(BaseSettings):
     LOOKUP_FAIL_LIMIT: int = 10
     LOOKUP_FAIL_WINDOW_SECONDS: int = 60
 
+    # Print worker (separate process: python -m app.workers.print_worker)
+    PRINT_WORKER_POLL_SECONDS: float = 3.0
+    PRINT_WORKER_MAX_ATTEMPTS: int = 3
+    PRINT_WORKER_COMPLETE_ON_SUBMIT: bool = True
+    CUPS_SERVER: str | None = None  # None = local cupsd
+
     @property
     def DATABASE_URL(self) -> str:
         from sqlalchemy import URL

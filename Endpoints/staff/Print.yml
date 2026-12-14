@@ -11,13 +11,12 @@ http:
       value: "\t{{$guid}}"
   params:
     - name: order_id
-      value: 37c146df-1176-480c-a39a-d711ec2d7486
+      value: fb30947e-10eb-4030-9966-7454484f19d0
       type: path
   body:
     type: json
     data: |-
       {
-        "printer_id": "prn_01",
         "item_ids": "all"
       }
   auth: inherit

@@ -3,16 +3,19 @@
 Auth: Bearer JWT, role account_holder (FR-7, AC-5.2..AC-5.4).
 Core guest flows remain account-free (FR-6).
 """
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, Header, Query, Request
 
-from app.core.security import Principal, account_holder_only
-from app.dependencies import get_draft_service, get_order_service, get_preset_service
+from app.dependencies import (
+    AccountPrincipal,
+    DraftServiceDep,
+    OrderServiceDep,
+    PresetServiceDep,
+)
 from app.domains.administration.audit import record_audit
 from app.domains.orders.drafts.models import Draft
-from app.domains.orders.drafts.service import DraftService
-from app.domains.orders.orders.preset_service import PresetService
 from app.domains.orders.orders.schemas import ApplyPresetIn, PresetIn
-from app.domains.orders.orders.service import OrderService
 from app.domains.orders.orders.views import owner_order_view
 from app.shared.enums import ActorType, AuditAction, OrderStatus
 from app.shared.http import client_ip
@@ -28,11 +31,11 @@ router = APIRouter(prefix="/me", tags=["account"])
 @router.get("/orders")  # H-01 | FR-7, AC-5.2
 async def list_my_orders(
     request: Request,
+    who: AccountPrincipal,
+    svc: OrderServiceDep,
     status: OrderStatus | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
-    who: Principal = Depends(account_holder_only),
-    svc: OrderService = Depends(get_order_service),
 ):
     rows, meta = await svc.list_for_owner(
         who.user_id, status=status, page=page, page_size=page_size,
@@ -44,8 +47,8 @@ async def list_my_orders(
 async def get_my_order(
     order_id: str,
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    svc: OrderService = Depends(get_order_service),
+    who: AccountPrincipal,
+    svc: OrderServiceDep,
 ):
     order, items = await svc.get_owned(who.user_id, order_id)
     record_audit(
@@ -71,8 +74,8 @@ async def get_my_order(
 async def regenerate_code(
     order_id: str,
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    svc: OrderService = Depends(get_order_service),
+    who: AccountPrincipal,
+    svc: OrderServiceDep,
 ):
     data = await svc.regenerate_code(who.user_id, order_id, client_ip=client_ip(request))
     return ok(request, data)
@@ -82,8 +85,8 @@ async def regenerate_code(
 async def revoke_code(
     order_id: str,
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    svc: OrderService = Depends(get_order_service),
+    who: AccountPrincipal,
+    svc: OrderServiceDep,
 ):
     data = await svc.revoke_code(who.user_id, order_id, client_ip=client_ip(request))
     return ok(request, data)
@@ -96,8 +99,8 @@ async def revoke_code(
 @router.get("/presets")  # H-05
 async def list_presets(
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    svc: PresetService = Depends(get_preset_service),
+    who: AccountPrincipal,
+    svc: PresetServiceDep,
 ):
     return ok(request, {"presets": await svc.list_presets(who.user_id)})
 
@@ -106,8 +109,8 @@ async def list_presets(
 async def create_preset(
     body: PresetIn,
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    svc: PresetService = Depends(get_preset_service),
+    who: AccountPrincipal,
+    svc: PresetServiceDep,
 ):
     data = await svc.create_preset(
         who.user_id, body.name, body.settings, client_ip=client_ip(request),
@@ -120,8 +123,8 @@ async def update_preset(
     preset_id: str,
     body: PresetIn,
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    svc: PresetService = Depends(get_preset_service),
+    who: AccountPrincipal,
+    svc: PresetServiceDep,
 ):
     data = await svc.update_preset(
         who.user_id, preset_id, body.name, body.settings, client_ip=client_ip(request),
@@ -133,8 +136,8 @@ async def update_preset(
 async def delete_preset(
     preset_id: str,
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    svc: PresetService = Depends(get_preset_service),
+    who: AccountPrincipal,
+    svc: PresetServiceDep,
 ):
     data = await svc.delete_preset(who.user_id, preset_id, client_ip=client_ip(request))
     return ok(request, data)
@@ -148,10 +151,13 @@ async def delete_preset(
 async def _authed_draft_for_owner(
     draft_id: str,
     request: Request,
+    service: DraftServiceDep,
     x_draft_token: str | None = Header(default=None),
-    service: DraftService = Depends(get_draft_service),
 ) -> Draft:
     return await service.authenticate(draft_id, x_draft_token, client_ip(request))
+
+
+AuthedOwnerDraft = Annotated[Draft, Depends(_authed_draft_for_owner)]
 
 
 @router.post("/drafts/{draft_id}/apply-preset")  # H-09
@@ -159,10 +165,10 @@ async def apply_preset(
     draft_id: str,
     body: ApplyPresetIn,
     request: Request,
-    who: Principal = Depends(account_holder_only),
-    draft: Draft = Depends(_authed_draft_for_owner),
-    presets: PresetService = Depends(get_preset_service),
-    drafts: DraftService = Depends(get_draft_service),
+    who: AccountPrincipal,
+    draft: AuthedOwnerDraft,
+    presets: PresetServiceDep,
+    drafts: DraftServiceDep,
 ):
     settings = await presets.get_owned_settings(who.user_id, body.preset_id)
     data = await drafts.apply_preset(

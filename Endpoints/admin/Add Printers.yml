@@ -1,0 +1,31 @@
+info:
+  name: Add Printers
+  type: http
+  seq: 2
+
+http:
+  method: POST
+  url: "{{ADMIN_URL}}/printers"
+  body:
+    type: json
+    data: |-
+      {
+        "printer_id": "prn_001",
+        "name": "Office LaserJet 1",
+        "cups_queue": "Office_LaserJet_1",
+        "status": "online",
+        "capabilities": {
+          "paper_sizes": ["A4", "A3"],
+          "colour": true,
+          "duplex": true,
+          "staple": false
+        }
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

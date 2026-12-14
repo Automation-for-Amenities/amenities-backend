@@ -1,12 +1,12 @@
 """Draft endpoints G-02..G-11 (API Catalogue 2.1). Auth: Draft Token header. No account needed (FR-6)."""
 
 import json
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
 from fastapi.responses import FileResponse
 
-from app.core.security import Principal, get_optional_principal
-from app.dependencies import get_draft_service
+from app.dependencies import DraftServiceDep, OptionalPrincipal
 from app.domains.orders.drafts.models import Draft
 from app.domains.orders.drafts.schemas import (
     ApplySettingsIn,
@@ -15,7 +15,6 @@ from app.domains.orders.drafts.schemas import (
     SettingsIn,
     SubmitIn,
 )
-from app.domains.orders.drafts.service import DraftService
 from app.shared.enums import ActorType
 from app.shared.exceptions import AppError
 from app.shared.http import client_ip
@@ -27,15 +26,19 @@ router = APIRouter(prefix="/public", tags=["guest"])
 async def authed_draft(
     draft_id: str,
     request: Request,
+    service: DraftServiceDep,
     x_draft_token: str | None = Header(default=None),
-    service: DraftService = Depends(get_draft_service),
 ) -> Draft:
     return await service.authenticate(draft_id, x_draft_token, client_ip(request))
 
 
+AuthedDraft = Annotated[Draft, Depends(authed_draft)]
+
+
 @router.get("/config")  # G-02 | FR-1, FR-12.1, FR-12.2
 async def public_config(
-    request: Request, service: DraftService = Depends(get_draft_service)
+    request: Request,
+    service: DraftServiceDep,
 ):
     c = service.config
     return ok(
@@ -65,9 +68,9 @@ async def public_config(
 @router.post("/drafts", status_code=201)  # G-03 | FR-1, FR-11.10/.11, AC-9.13
 async def create_draft(
     request: Request,
+    service: DraftServiceDep,
+    principal: OptionalPrincipal,
     body: CreateDraftIn | None = None,
-    service: DraftService = Depends(get_draft_service),
-    principal: Principal | None = Depends(get_optional_principal),
 ):
     owner = (
         principal.user_id
@@ -83,8 +86,8 @@ async def create_draft(
 @router.get("/drafts/{draft_id}")  # G-04
 async def get_draft(
     request: Request,
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
+    draft: AuthedDraft,
+    service: DraftServiceDep,
 ):
     return ok(request, await service.view(draft))
 
@@ -94,11 +97,11 @@ async def get_draft(
 )  # G-05 | FR-1, FR-11.2/.3, AC-9.13
 async def add_file(
     request: Request,
+    draft: AuthedDraft,
+    service: DraftServiceDep,
     file: UploadFile = File(...),
     settings: str | None = Form(default=None),
     page_count: int | None = Form(default=None, ge=1, le=5000),
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
 ):
     provided: dict = {}
     if settings:
@@ -126,8 +129,8 @@ async def add_file(
 async def preview_file(
     draft_id: str,
     item_id: str,
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
+    draft: AuthedDraft,
+    service: DraftServiceDep,
 ):
     path, filename, media_type = await service.preview_file(draft, item_id)
     return FileResponse(
@@ -144,8 +147,8 @@ async def preview_file(
 async def remove_file(
     item_id: str,
     request: Request,
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
+    draft: AuthedDraft,
+    service: DraftServiceDep,
 ):
     return ok(request, await service.remove_file(draft, item_id))
 
@@ -154,8 +157,8 @@ async def remove_file(
 async def reorder(
     body: ReorderIn,
     request: Request,
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
+    draft: AuthedDraft,
+    service: DraftServiceDep,
 ):
     return ok(request, await service.reorder(draft, body.item_ids))
 
@@ -164,8 +167,8 @@ async def reorder(
 async def set_defaults(
     body: SettingsIn,
     request: Request,
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
+    draft: AuthedDraft,
+    service: DraftServiceDep,
 ):
     data = await service.set_defaults(draft, body.settings)
     return ok(
@@ -185,8 +188,8 @@ async def set_item_settings(
     item_id: str,
     body: SettingsIn,
     request: Request,
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
+    draft: AuthedDraft,
+    service: DraftServiceDep,
 ):
     return ok(request, await service.set_item_settings(draft, item_id, body.settings))
 
@@ -195,8 +198,8 @@ async def set_item_settings(
 async def apply_settings(
     body: ApplySettingsIn,
     request: Request,
-    draft: Draft = Depends(authed_draft),
-    service: DraftService = Depends(get_draft_service),
+    draft: AuthedDraft,
+    service: DraftServiceDep,
 ):
     return ok(
         request,
@@ -213,9 +216,9 @@ async def submit(
     draft_id: str,
     body: SubmitIn,
     request: Request,
+    service: DraftServiceDep,
+    principal: OptionalPrincipal,
     x_draft_token: str | None = Header(default=None),
-    service: DraftService = Depends(get_draft_service),
-    principal: Principal | None = Depends(get_optional_principal),
 ):
     # Locks the draft row so a concurrent second submit waits, then gets 410.
     draft = await service.authenticate(

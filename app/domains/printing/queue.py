@@ -14,7 +14,6 @@ from app.core.config_schema import PrinterConfig
 from app.shared.print_settings import PrintSettings
 from app.shared.utils import utcnow
 
-
 # Settings keys that map 1:1 onto typical print-queue options.
 _SETTING_KEYS = (
     "paper_size",

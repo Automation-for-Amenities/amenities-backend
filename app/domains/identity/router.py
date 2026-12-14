@@ -1,11 +1,9 @@
 from typing import Any
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 
-from app.core.security import Principal, get_principal
-from app.dependencies import get_identity_service
+from app.dependencies import CurrentPrincipal, IdentityServiceDep
 from app.domains.identity.schemas import LoginIn, LogoutIn, RefreshIn, RegisterIn
-from app.domains.identity.services import IdentityService
 from app.shared.responses import ok
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -15,7 +13,7 @@ router = APIRouter(prefix="/auth", tags=["authentication"])
 async def register(
     body: RegisterIn,
     request: Request,
-    svc: IdentityService = Depends(get_identity_service),
+    svc: IdentityServiceDep,
 ) -> Any:
     user = await svc.register(body.model_dump())
     return ok(request, {"user": {
@@ -28,7 +26,7 @@ async def register(
 async def login(
     body: LoginIn,
     request: Request,
-    svc: IdentityService = Depends(get_identity_service),
+    svc: IdentityServiceDep,
 ) -> Any:
     result = await svc.login(identifier=body.identifier, password=body.password)
     return ok(request, result)
@@ -38,7 +36,7 @@ async def login(
 async def refresh(
     body: RefreshIn,
     request: Request,
-    svc: IdentityService = Depends(get_identity_service),
+    svc: IdentityServiceDep,
 ) -> Any:
     return ok(request, await svc.refresh(body.refresh_token))
 
@@ -47,7 +45,7 @@ async def refresh(
 async def logout(
     body: LogoutIn,
     request: Request,
-    svc: IdentityService = Depends(get_identity_service),
+    svc: IdentityServiceDep,
 ) -> Any:
     await svc.logout(body.refresh_token)
     return ok(request, {"message": "Logged out successfully."})
@@ -56,8 +54,8 @@ async def logout(
 @router.get("/me")
 async def me(
     request: Request,
-    principal: Principal = Depends(get_principal),
-    svc: IdentityService = Depends(get_identity_service),
+    principal: CurrentPrincipal,
+    svc: IdentityServiceDep,
 ) -> Any:
     user = await svc.get_current_user(principal.user_id)
     return ok(request, {"user": {

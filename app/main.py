@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import Settings, get_settings
 from app.core.config_schema import ConfigProvider, StaticConfigProvider
+from app.core.db_config_provider import DatabasePrinterConfigProvider
 from app.domains.administration.seed import seed_system_config
 from app.infrastructure.background.sweeper import run_sweeper
 from app.infrastructure.document_processing.converter import DocumentConverter, build_converter
@@ -63,7 +64,9 @@ def create_app(settings: Settings | None = None, config_provider: ConfigProvider
     app.state.sessionmaker = make_sessionmaker(engine)
     app.state.storage = LocalFileStorage(settings.UPLOAD_PATH)
     app.state.converter = converter or build_converter(settings)
-    app.state.config_provider = config_provider or StaticConfigProvider(seed_system_config(settings))
+    base_cfg = config_provider or StaticConfigProvider(seed_system_config(settings))
+    # Printers come from DB (admin CRUD), not hard-coded SystemConfig defaults.
+    app.state.config_provider = DatabasePrinterConfigProvider(base_cfg, app.state.sessionmaker)
     app.state.lookup_limiter = (FailureLimiter(settings.LOOKUP_FAIL_LIMIT, settings.LOOKUP_FAIL_WINDOW_SECONDS)
                                 if settings.LOOKUP_FAIL_LIMIT > 0 else None)
     app.middleware("http")(request_context)

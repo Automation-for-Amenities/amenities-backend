@@ -3,7 +3,7 @@ import hmac
 import os
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from uuid import UUID, uuid4
 
 # 31 unambiguous symbols (no 0/O/1/I/L). 6 symbols => 31^6 ≈ 2^29.7 (NFR-3, AC-7.1)
@@ -12,7 +12,7 @@ CODE_LENGTH = 6
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def new_id(prefix: str) -> str:
@@ -51,7 +51,7 @@ def normalize_pickup_code(value: str) -> str | None:
     raw = re.sub(r"[\s-]", "", value).upper()
     if len(raw) != CODE_LENGTH or any(c not in CODE_ALPHABET for c in raw):
         return None
-    return "-".join(raw[i:i + 4] for i in range(0, CODE_LENGTH, 4))
+    return "-".join(raw[i:i + 3] for i in range(0, CODE_LENGTH, 3))
 
 
 def hash_pin(pin: str) -> str:
