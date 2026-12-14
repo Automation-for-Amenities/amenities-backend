@@ -16,9 +16,9 @@ from app.shared.utils import utcnow
 class Printer(Base):
     __tablename__ = "printers"
 
-    printer_id: Mapped[str] = mapped_column(String(40), primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
-    cups_queue: Mapped[str] = mapped_column(String(120), nullable=False)
+    printer_id: Mapped[str] = mapped_column(String(150), primary_key=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    cups_queue: Mapped[str] = mapped_column(String(150), nullable=False)
     # Admin operational flag: online | offline | disabled (error is live-only from CUPS)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="online")
     capabilities: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)

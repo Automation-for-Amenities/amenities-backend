@@ -8,18 +8,18 @@ http:
   url: "{{API_V1}}/public/drafts/{{draft_id}}/files/:item_id/settings"
   params:
     - name: item_id
-      value: itm_1d553aad34a9dbb1
+      value: 6d52d8cc-76bb-4a6e-ba26-2c00a439bef6
       type: path
   body:
     type: json
     data: |-
       {
         "settings": {
-          "paper_size": "A4",
+          "paper_size": "A3",
           "colour_mode": "colour",
           "sides": "single",
           "copies": 1,
-          "orientation": "portrait",
+          "orientation": "auto",
           "page_range": "1",
           "pages_per_sheet": 1,
           "finishing": "none"

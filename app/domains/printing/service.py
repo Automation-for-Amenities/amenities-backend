@@ -108,6 +108,9 @@ class PrintingService:
         return out
 
     def _printer(self, printer_id: str) -> PrinterConfig:
+        # print(f"ID: {printer_id}")
+        # print()
+        # print(f"Config: {self.config.printers}")
         for p in self.config.printers:
             if p.printer_id == printer_id:
                 return p
@@ -134,6 +137,7 @@ class PrintingService:
 
     def _route_item(self, item: OrderItem, forced: PrinterConfig | None) -> RouteDecision:
         printers = self._printers_with_live_status()
+
         if forced is not None:
             # Re-resolve forced against live-overlaid copy when possible
             live_forced = next((x for x in printers if x.printer_id == forced.printer_id), forced)

@@ -20,7 +20,7 @@ class PrintQueueJob(Base):
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True)
     order_id: Mapped[UUID] = mapped_column(ForeignKey("orders.id"), index=True, nullable=False)
     order_item_id: Mapped[UUID] = mapped_column(ForeignKey("order_items.id"), index=True, nullable=False)
-    printer_id: Mapped[str] = mapped_column(String(40), nullable=False)
+    printer_id: Mapped[str] = mapped_column(String(150), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
     applied_settings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
     flagged_settings: Mapped[list] = mapped_column(JSON, nullable=False, default=list)

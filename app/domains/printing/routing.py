@@ -14,7 +14,6 @@ from app.core.config_schema import PrinterConfig
 from app.domains.printing.queue import MappedJob, map_settings
 from app.shared.print_settings import PrintSettings
 
-
 # Settings that block auto-routing when unsupported (job cannot physically print).
 _HARD_REQUIREMENTS = frozenset({"paper_size"})
 
@@ -64,6 +63,7 @@ def select_printer_for_item(
     (e.g. paper size).
     """
     candidates = online_printers(printers)
+    # candidates = printers
     if not candidates:
         raise ValueError("No online printers are available.")
 
@@ -71,15 +71,15 @@ def select_printer_for_item(
     for printer in candidates:
         mapped = map_settings(settings, printer)
         score = score_mapping(mapped)
+
         if score is None:
             continue
         decision = RouteDecision(printer=printer, mapped=mapped, score=score, auto=True)
-        if best is None or decision.score > best.score:
+        if best is None or decision.score > best.score or (
+            decision.score == best.score
+            and printer.printer_id < best.printer.printer_id
+        ):
             best = decision
-        elif best is not None and decision.score == best.score:
-            # Deterministic tie-break: prefer lower printer_id
-            if printer.printer_id < best.printer.printer_id:
-                best = decision
 
     if best is None:
         # Explain using the first online printer's mapping for diagnostics

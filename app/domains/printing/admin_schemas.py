@@ -14,9 +14,9 @@ class PrinterCapabilitiesIn(BaseModel):
 
 class PrinterCreateIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    printer_id: str = Field(min_length=3, max_length=40)
-    name: str = Field(min_length=1, max_length=120)
-    cups_queue: str = Field(min_length=1, max_length=120)
+    printer_id: str = Field(min_length=3, max_length=150)
+    name: str = Field(min_length=1, max_length=150)
+    cups_queue: str = Field(min_length=1, max_length=150)
     status: Literal["online", "offline", "disabled"] = "online"
     capabilities: PrinterCapabilitiesIn = Field(default_factory=PrinterCapabilitiesIn)
 

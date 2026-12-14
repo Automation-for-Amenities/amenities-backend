@@ -12,8 +12,8 @@ http:
       - name: file
         type: file
         value:
-          - /home/reatile/Documents/projects docs/Ammenities/Test files/Printing flow.drawio.png
-        contentType: image/png
+          - /home/reatile/Downloads/Taxathon2.pdf
+        contentType: application/pdf
       - name: settings
         type: text
         value: '{"paper_size":"A4","colour_mode":"bw","sides":"double_long_edge","copies":2,"orientation":"auto","page_range":"all","pages_per_sheet":1,"finishing":"none"}'

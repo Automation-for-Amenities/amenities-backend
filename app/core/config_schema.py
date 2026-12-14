@@ -78,7 +78,6 @@ class PrinterCapabilities(BaseModel):
 
 class PrinterConfig(BaseModel):
     """Configured local/LAN printer or virtual queue (S-06, FR-12.9)."""
-    id: str
     printer_id: str
     name: str
     status: str = "online"  # online | offline | error

@@ -19,7 +19,7 @@ from app.shared.enums import ActorType, AuditAction
 from app.shared.exceptions import AppError, FieldError, validation_error
 from app.shared.utils import utcnow
 
-_ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,38}[a-z0-9]$")
+_ID_RE = re.compile(r"^[a-z0-9_-]{1,127}$")
 
 
 def _validate_printer_id(printer_id: str) -> str:
