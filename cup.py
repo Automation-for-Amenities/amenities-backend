@@ -1,84 +1,22 @@
 import cups
-from pydantic import json
-import pprint
 
-def do_indent (indent):
-    return "  "*indent
+conn = cups.Connection()
 
-def getippqueue (dev, queue, depth):
-    name = dev.rfind ('/')
-    name = dev[name + 1:]
-    dev = dev[6:]
-    e = dev.find (':')
-    if e == -1:
-        e = dev.find ('/')
-    host = dev[:e]
-    cups.setServer (host)
-    try:
-        c = cups.Connection ()
-        printers = c.getPrinters ()
-        classes = c.getClasses ()
-    except RuntimeError:
-        # Failed to connect.
-        return
-    except cups.IPPError as e:
-        if e == cups.IPP_OPERATION_NOT_SUPPORTED:
-            # CUPS-Get-Printers not supported so not a CUPS server.
-            printers = {}
-            classes = {}
-        else:
-            return
+printers = conn.getPrinters()
+if not printers:
+    raise RuntimeError("No printers available")
 
-    queue = c.getPrinterAttributes (name)
-    dev = queue['device-uri']
-    getqueue (name, queue, host, depth + 1, printers, classes)
+printer_name = next(iter(printers.keys()))
 
-def getqueue (name, queue, host, depth, printers, classes):
-    indent = do_indent(depth)
-    if queue['printer-type'] & cups.CUPS_PRINTER_CLASS:
-        print ("%s* Name:\t%s[@%s] (class)" % (indent, name, host))
-        dev = queue['device-uri']
-        if dev.startswith ('ipp:'):
-            getippqueue (dev, queue, depth)
-        else:
-            members = classes[name]
-            depth += 1
-            indent = do_indent(depth)
-            for member in members:
-                getqueue (member, printers[member], host,
-                          depth, printers, classes)
-    else:
-        print ("%s* Name:\t%s[@%s]" % (indent, name, host))
-        dev = queue['device-uri']
-        info = queue['printer-info']
-        print ("%sURI:\t%s" % (indent, dev))
-        print ("%sInfo:\t%s" % (indent, info))
-        if dev.startswith ('ipp:'):
-            getippqueue (dev, name, depth)
+options = {
+    "copies": "1",                    
+    "media": "A4",                    
+    "sides": "two-sided-long-edge",  
+    "page-ranges": "1-2",             
+    "prettyprint": "True",            
+}
 
-    if depth == 0:
-        print ("")
+file_path = "./Taxation2.pdf"
+job_id = conn.printFile(printer_name, file_path, "My Print Job", options)
 
-
-def gethost (host=None, depth=0):
-    if host:
-        cups.setServer (host)
-    else:
-        host = "localhost"
-    c = cups.Connection ()
-    printers = c.getPrinters ()
-    # print("Printers", printers)
-    classes = c.getClasses ()
-    indent = do_indent(depth)
-    for name, queue in printers.items ():
-        print (f"{indent}* Name:\t{name} ")
-
-        data = c.getPrinterAttributes(name)
-
-        # pprint.pprint(data)
-        # print(json.dumps(data, indent=1, sort_keys=True))
-        # print(f"{indent}  URI:\t{queue}")
-        print()
-        # getqueue (name, queue, host, depth, printers, classes)
-
-gethost()
+print(f"Print job submitted, ID: {job_id}")

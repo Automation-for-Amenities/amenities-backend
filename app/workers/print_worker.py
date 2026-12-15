@@ -18,6 +18,7 @@ import sys
 
 from app.config import Settings, get_settings
 from app.core.config_schema import StaticConfigProvider
+from app.core.db_config_provider import DatabasePrinterConfigProvider
 from app.domains.administration.seed import seed_system_config
 from app.infrastructure.database.session import make_engine, make_sessionmaker
 from app.infrastructure.document_processing.converter import build_converter
@@ -41,7 +42,8 @@ def _build_runtime(settings:Settings) -> tuple[PrintWorkerRuntime, object]:
     sessionmaker = make_sessionmaker(engine)
     storage = LocalFileStorage(settings.UPLOAD_PATH)
     converter = build_converter(settings)
-    config_provider = StaticConfigProvider(seed_system_config(settings))
+    base_provider = StaticConfigProvider(seed_system_config(settings))
+    config_provider = DatabasePrinterConfigProvider(base_provider,sessionmaker)
 
     cups_server = os.environ.get("CUPS_SERVER") or settings.CUPS_SERVER or None
     executor = CupsBackend(server=cups_server)

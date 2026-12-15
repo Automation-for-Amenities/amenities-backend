@@ -5,13 +5,13 @@ variables:
   - name: API_V1
     value: "{{BASE_URL}}/api/v1"
   - name: access_token
-    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZjI4MWVlNC03NDIyLTRhZjMtOWJmYy0yZWNhY2E1NTdlMTgiLCJyb2xlIjoiYWRtaW5pc3RyYXRvciIsInR2IjowLCJpYXQiOjE3OTcyNzM5NzcsImV4cCI6MTc5NzI3NTc3NywidHlwZSI6ImFjY2VzcyJ9.izW8ZnzRZZeuXnUTJ3vyhHs17OKIJLQxllWojQiuUws
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZjI4MWVlNC03NDIyLTRhZjMtOWJmYy0yZWNhY2E1NTdlMTgiLCJyb2xlIjoiYWRtaW5pc3RyYXRvciIsInR2IjowLCJpYXQiOjE3OTczNjY3MDQsImV4cCI6MTc5NzM2ODUwNCwidHlwZSI6ImFjY2VzcyJ9.mDNPGKSFdi54q57423RysVkMNwrK_5WXQgqFhOwwOwQ
   - name: refresh_token
-    value: RCVWtwNsuS7rR-WQVzKhlP0S7gdBPbIIwyqk8gL4qqpi6tFZpTSrE3nGBLyZs7oK
+    value: FS4R9Bv3XWif4ZUI5I8odvDsHDCQBaNAPXcrd7LcJIaE_pFQ2O_h1SVZNMPVyEdR
   - name: draft_id
-    value: 6a5d46d5-96fd-4cad-9558-23959dbd9847
+    value: 6a53e5b6-d4b5-4835-8a23-f314cf360200
   - name: draft_token
-    value: Gk_sH1sUvpPGkzwuBtfTjy7SpDKb_dpabEH3xCqIQjg
+    value: LSdLQaIIHJ6fgwTiwpV3ntcEkjn0_0Hut0WKzWnlHh8
   - name: ADMIN_URL
     value: "{{API_V1}}/admin"
   - name: STAFF_URL
@@ -19,4 +19,4 @@ variables:
   - name: ME
     value: "{{API_V1}}/me"
   - name: pickup_code
-    value: 626-6DU
+    value: RJH-Q8U

@@ -62,8 +62,8 @@ def select_printer_for_item(
     Raises ValueError if no online printer can satisfy hard requirements
     (e.g. paper size).
     """
-    candidates = online_printers(printers)
-    # candidates = printers
+    # candidates = online_printers(printers)
+    candidates = printers
     if not candidates:
         raise ValueError("No online printers are available.")
 

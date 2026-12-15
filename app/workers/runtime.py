@@ -174,7 +174,6 @@ class PrintWorkerRuntime:
         """Reuse domain map_settings against a minimal PrinterConfig-shaped object."""
         caps = printer.capabilities if isinstance(printer.capabilities, dict) else {}
         pc = PrinterConfig(
-            id=printer.id,
             printer_id=printer.printer_id,
             name=getattr(printer, "name", printer.printer_id),
             status=printer.status,
