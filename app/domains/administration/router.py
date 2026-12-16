@@ -70,7 +70,7 @@ async def create_printer(
     data = await svc.create(
         printer_id=body.printer_id,
         name=body.name,
-        cups_queue=body.cups_queue,
+        queue_name=body.queue_name,
         status=body.status,
         capabilities=body.capabilities.model_dump(),
         actor_user_id=who.user_id,
@@ -90,7 +90,7 @@ async def update_printer(
     data = await svc.update(
         printer_id,
         name=body.name,
-        cups_queue=body.cups_queue,
+        queue_name=body.queue_name,
         status=body.status,
         capabilities=body.capabilities.model_dump() if body.capabilities else None,
         enabled=body.enabled,

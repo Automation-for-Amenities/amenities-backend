@@ -1,7 +1,11 @@
 """CUPS print executor: pycups primary, lp/lpr CLI fallback.
 
 Implements domain ports.PrintExecutor + SettingsMapper.
-Used only by the Print Worker process (FR-3, FR-12.9, NFR-3).
+Used only by the Print Worker process on CUPS hosts (FR-3, FR-12.9, NFR-3).
+
+pycups is optional — install only on the Linux/macOS print-host worker:
+  pip install pycups
+Without pycups, lp/lpr CLI is used when present on PATH.
 """
 from __future__ import annotations
 

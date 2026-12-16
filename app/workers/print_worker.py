@@ -3,10 +3,22 @@
 Wires infrastructure adapters into the port-driven runtime.
 Does not import FastAPI, routers, or PrintingService.
 
-Usage:
+Deploy: run on the machine that has the printers and the same disk (or mount)
+as UPLOAD_PATH. API may run on any host; both share PostgreSQL only.
+
   python -m app.workers.print_worker
 
-FR-3, FR-12.9, AC-9.8 — API enqueues; this process claims + submits to CUPS.
+Env:
+  PRINT_BACKEND=auto|cups|windows|none   (default auto)
+  CUPS_SERVER=...                        (optional, cups only)
+  PRINT_WORKER_POLL_SECONDS, PRINT_WORKER_MAX_ATTEMPTS,
+  PRINT_WORKER_COMPLETE_ON_SUBMIT
+
+Optional packages (worker host only):
+  cups worker:  pip install pycups
+  windows:      pip install pywin32
+
+FR-3, FR-12.9, AC-9.8 — API enqueues; this process claims + submits.
 """
 from __future__ import annotations
 
@@ -22,8 +34,8 @@ from app.core.db_config_provider import DatabasePrinterConfigProvider
 from app.domains.administration.seed import seed_system_config
 from app.infrastructure.database.session import make_engine, make_sessionmaker
 from app.infrastructure.document_processing.converter import build_converter
-from app.infrastructure.printing.cups_backend import CupsBackend, CupsSettingsMapper
 from app.infrastructure.printing.document_preparer import LocalDocumentPreparer
+from app.infrastructure.printing.factory import build_executor, build_mapper, select_backend_name
 from app.infrastructure.printing.job_store import SqlAlchemyPrintJobStore
 from app.infrastructure.storage.local import LocalFileStorage
 from app.workers.runtime import PrintWorkerRuntime
@@ -36,20 +48,24 @@ logging.basicConfig(
 log = logging.getLogger("print_worker")
 
 
-def _build_runtime(settings:Settings) -> tuple[PrintWorkerRuntime, object]:
+def _build_runtime(settings: Settings) -> tuple[PrintWorkerRuntime, object]:
     """Assemble worker dependencies. Returns (runtime, engine) for disposal."""
     engine = make_engine(settings.DATABASE_URL)
     sessionmaker = make_sessionmaker(engine)
     storage = LocalFileStorage(settings.UPLOAD_PATH)
     converter = build_converter(settings)
     base_provider = StaticConfigProvider(seed_system_config(settings))
-    config_provider = DatabasePrinterConfigProvider(base_provider,sessionmaker)
+    config_provider = DatabasePrinterConfigProvider(base_provider, sessionmaker)
 
+    backend = os.environ.get("PRINT_BACKEND") or getattr(settings, "PRINT_BACKEND", "auto")
     cups_server = os.environ.get("CUPS_SERVER") or settings.CUPS_SERVER or None
-    executor = CupsBackend(server=cups_server)
+    chosen = select_backend_name(backend)
+    log.info("print backend selected: %s (PRINT_BACKEND=%s)", chosen, backend)
+
+    executor = build_executor(backend=backend, cups_server=cups_server)
+    mapper = build_mapper(backend=backend)
     store = SqlAlchemyPrintJobStore(sessionmaker, config_provider)
     preparer = LocalDocumentPreparer(storage, converter)
-    mapper = CupsSettingsMapper()
 
     poll = float(os.environ.get("PRINT_WORKER_POLL_SECONDS", settings.PRINT_WORKER_POLL_SECONDS))
     max_attempts = int(os.environ.get("PRINT_WORKER_MAX_ATTEMPTS", settings.PRINT_WORKER_MAX_ATTEMPTS))
@@ -87,7 +103,6 @@ async def _amain() -> None:
         except NotImplementedError:  # pragma: no cover
             signal.signal(sig, lambda *_: _stop())
 
-    # Reclaim jobs left in 'submitting' by a previous crashed worker.
     n = await runtime.store.reclaim_stale(stale_after_seconds=300)
     if n:
         log.warning("reclaimed %d stale submitting job(s)", n)

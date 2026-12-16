@@ -1,7 +1,8 @@
 """Persisted printer catalog (admin-managed). FR-8, FR-12.9, AC-6.3, AC-9.8.
 
-printer_id is a stable API key (slug). cups_queue is the CUPS destination name.
-Capabilities drive auto-routing and flagging; live status still comes from CUPS inventory.
+printer_id is a stable API key (slug). queue_name is the OS-local spool/queue
+name (CUPS queue, Windows printer share, etc.). Capabilities drive auto-routing
+and flagging; live status comes from the worker-host inventory adapter when available.
 """
 from datetime import datetime
 
@@ -18,7 +19,7 @@ class Printer(Base):
 
     printer_id: Mapped[str] = mapped_column(String(150), primary_key=True)
     name: Mapped[str] = mapped_column(String(150), nullable=False)
-    cups_queue: Mapped[str] = mapped_column(String(150), nullable=False)
+    queue_name: Mapped[str] = mapped_column(String(150), nullable=False)
     # Admin operational flag: online | offline | disabled (error is live-only from CUPS)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="online")
     capabilities: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
@@ -33,7 +34,7 @@ class Printer(Base):
             printer_id=self.printer_id,
             name=self.name,
             status=self.status if self.enabled else "offline",
-            cups_queue=self.cups_queue,
+            queue_name=self.queue_name,
             capabilities=PrinterCapabilities(
                 paper_sizes=list(caps.get("paper_sizes") or ["A4"]),
                 colour=bool(caps.get("colour", True)),
@@ -48,7 +49,7 @@ class Printer(Base):
         return Printer(
             printer_id=cfg.printer_id,
             name=cfg.name,
-            cups_queue=cfg.cups_queue or cfg.printer_id,
+            queue_name=cfg.queue_name or cfg.printer_id,
             status=cfg.status or "online",
             capabilities=cfg.capabilities.model_dump(mode="json"),
             enabled=True,

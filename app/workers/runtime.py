@@ -115,7 +115,7 @@ class PrintWorkerRuntime:
         try:
             result = await asyncio.to_thread(
                 self.executor.submit,
-                queue=printer.cups_queue,
+                queue=printer.queue_name,
                 file_path=printable,
                 title=title,
                 options=options,
@@ -150,7 +150,7 @@ class PrintWorkerRuntime:
                 job_ref=result.job_ref,
             )
         elif final == "cancelled":
-            await self.store.mark_failed(job.id, "CUPS job cancelled/aborted")
+            await self.store.mark_failed(job.id, "Print job cancelled/aborted")
         else:
             log.info("job %s left as submitted (state=%s)", job.id, final)
 
@@ -177,7 +177,7 @@ class PrintWorkerRuntime:
             printer_id=printer.printer_id,
             name=getattr(printer, "name", printer.printer_id),
             status=printer.status,
-            cups_queue=printer.cups_queue,
+            queue_name=printer.queue_name,
             capabilities=PrinterCapabilities(
                 paper_sizes=list(caps.get("paper_sizes") or ["A4"]),
                 colour=bool(caps.get("colour", True)),

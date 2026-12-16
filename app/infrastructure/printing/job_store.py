@@ -88,7 +88,7 @@ class SqlAlchemyPrintJobStore:
                     printer_id=p.printer_id,
                     name=p.name,
                     status=p.status,
-                    cups_queue=getattr(p, "cups_queue", None) or p.printer_id,
+                    queue_name=getattr(p, "queue_name", None) or p.printer_id,
                     capabilities={
                         "paper_sizes": list(p.capabilities.paper_sizes),
                         "colour": p.capabilities.colour,

@@ -12,7 +12,7 @@ http:
       - name: file
         type: file
         value:
-          - /home/reatile/Downloads/Taxathon2.pdf
+          - /home/reatile/Downloads/Neuromorphic_Computing_Condensed_15pp.pdf
         contentType: application/pdf
       - name: settings
         type: text

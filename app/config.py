@@ -67,6 +67,8 @@ class Settings(BaseSettings):
     PRINT_WORKER_MAX_ATTEMPTS: int = 3
     PRINT_WORKER_COMPLETE_ON_SUBMIT: bool = True
     CUPS_SERVER: str | None = None  # None = local cupsd
+    # Print backend on the worker host: auto | cups | windows | none
+    PRINT_BACKEND: str = "auto"
 
     @property
     def DATABASE_URL(self) -> str:

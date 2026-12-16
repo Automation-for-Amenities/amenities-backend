@@ -1,4 +1,5 @@
-"""Print infrastructure adapters: CUPS backend, job store, document preparer.
+"""Print infrastructure adapters.
 
-Used by the Print Worker process only — not imported by FastAPI request handlers.
+Worker process selects CupsBackend / WindowsSpoolBackend via factory.
+API process may use inventory only; pycups/pywin32 stay optional.
 """

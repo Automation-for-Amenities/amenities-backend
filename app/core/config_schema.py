@@ -81,8 +81,8 @@ class PrinterConfig(BaseModel):
     printer_id: str
     name: str
     status: str = "online"  # online | offline | error
-    # CUPS queue name on the print server; defaults to printer_id when unset.
-    cups_queue: str | None = None
+    # OS-local spool/queue name on the print host; defaults to printer_id when unset.
+    queue_name: str | None = None
     capabilities: PrinterCapabilities = PrinterCapabilities()
 
 

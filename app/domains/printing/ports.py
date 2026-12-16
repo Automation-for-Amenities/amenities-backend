@@ -42,7 +42,7 @@ class PrinterTarget:
     printer_id: str
     name: str
     status: str
-    cups_queue: str
+    queue_name: str
     capabilities: dict[str, Any]
 
 

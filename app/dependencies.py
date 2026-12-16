@@ -30,8 +30,7 @@ from app.domains.printing.printer_service import PrinterAdminService
 from app.domains.printing.queue import LocalSpoolQueue
 from app.domains.printing.service import PrintingService
 from app.infrastructure.database.session import get_session
-from app.infrastructure.printing.cups_backend import CupsBackend
-from app.infrastructure.printing.inventory import CupsPrinterInventory
+from app.infrastructure.printing.factory import build_inventory
 
 # Re-export for callers that historically imported get_session from here.
 __all__ = [
@@ -107,8 +106,11 @@ async def get_printing_service(
         st.print_spool = spool
     inventory = getattr(st, "printer_inventory", None)
     if inventory is None:
+        # Prefer NullPrinterInventory on API hosts without print packages.
+        # Set PRINT_BACKEND=cups|windows only where live status is desired.
+        backend = getattr(st.settings, "PRINT_BACKEND", "auto")
         cups_server = getattr(st.settings, "CUPS_SERVER", None)
-        inventory = CupsPrinterInventory(CupsBackend(server=cups_server))
+        inventory = build_inventory(backend=backend, cups_server=cups_server)
         st.printer_inventory = inventory
     return PrintingService(
         session,

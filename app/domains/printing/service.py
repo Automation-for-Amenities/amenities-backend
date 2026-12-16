@@ -1,7 +1,7 @@
 """Staff printing: list printers and enqueue items (S-06, S-07).
 
 FastAPI only creates PrintQueueJob rows with status=queued.
-The Print Worker claims jobs and talks to CUPS (FR-3, FR-12.9, AC-9.8).
+The Print Worker claims jobs and submits via the OS print adapter (FR-3, FR-12.9, AC-9.8).
 
 printer_id on S-07 is optional:
   - set  → all selected items go to that printer; capability gaps are flagged
@@ -42,25 +42,25 @@ class PrintingService:
         self.config = config
         self.storage = storage
         self.queue = queue  # optional offline ticket; worker is the real executor
-        self.inventory = inventory  # optional CUPS live status
+        self.inventory = inventory  # optional live inventory status
 
     def list_printers(self) -> list[dict]:
         """S-06 | FR-3, FR-12.9, AC-9.8.
 
         Hybrid: SystemConfig is the catalog (id, name, capabilities);
-        CUPS inventory supplies live status when reachable.
+        Live inventory supplies status when reachable on the print host.
         """
         live = self._live_by_queue()
         rows: list[dict] = []
         for p in self.config.printers:
-            queue = getattr(p, "cups_queue", None) or p.printer_id
+            queue = getattr(p, "queue_name", None) or p.printer_id
             status, source = self._merge_status(p.status, queue, live)
             rows.append({
                 "printer_id": p.printer_id,
                 "name": p.name,
                 "status": status,
                 "status_source": source,
-                "cups_queue": queue,
+                "queue_name": queue,
                 "capabilities": {
                     "paper_sizes": list(p.capabilities.paper_sizes),
                     "colour": p.capabilities.colour,
@@ -79,7 +79,7 @@ class PrintingService:
         except Exception:
             return None
         if not queues:
-            # Distinguish "CUPS up but no queues" from "CUPS down": empty list still
+            # Distinguish "inventory up but no queues" from "inventory down": empty list still
             # means we attempted live discovery — mark configured queues offline if
             # the backend reported successfully with zero queues is rare; treat as
             # live-empty (all configured → offline unless config says otherwise).
@@ -94,15 +94,15 @@ class PrintingService:
             return config_status or "unknown", "config"
         hit = live.get(queue)
         if hit is None:
-            return "offline", "cups"
-        return hit.state, "cups"
+            return "offline", "live"
+        return hit.state, "live"
 
     def _printers_with_live_status(self) -> list[PrinterConfig]:
-        """Copy config printers with status overlaid from CUPS for routing."""
+        """Copy config printers with status overlaid from live inventory for routing."""
         live = self._live_by_queue()
         out: list[PrinterConfig] = []
         for p in self.config.printers:
-            queue = getattr(p, "cups_queue", None) or p.printer_id
+            queue = getattr(p, "queue_name", None) or p.printer_id
             status, _ = self._merge_status(p.status, queue, live)
             out.append(p.model_copy(update={"status": status}))
         return out

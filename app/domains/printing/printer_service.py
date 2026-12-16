@@ -60,7 +60,7 @@ class PrinterAdminService:
         *,
         printer_id: str,
         name: str,
-        cups_queue: str,
+        queue_name: str,
         status: str = "online",
         capabilities: dict | None = None,
         actor_user_id: UUID | str | None,
@@ -73,9 +73,9 @@ class PrinterAdminService:
         name = (name or "").strip()
         if not name:
             raise validation_error([FieldError("name", "Name is required.")])
-        queue = (cups_queue or pid).strip()
+        queue = (queue_name or pid).strip()
         if not queue:
-            raise validation_error([FieldError("cups_queue", "CUPS queue name is required.")])
+            raise validation_error([FieldError("queue_name", "Queue name is required.")])
         status = (status or "online").strip().lower()
         if status not in {"online", "offline", "disabled"}:
             raise validation_error([FieldError("status", "Use online, offline, or disabled.")])
@@ -84,7 +84,7 @@ class PrinterAdminService:
         row = Printer(
             printer_id=pid,
             name=name,
-            cups_queue=queue,
+            queue_name=queue,
             status=status,
             capabilities=_caps_dict(capabilities),
             enabled=status != "disabled",
@@ -97,7 +97,7 @@ class PrinterAdminService:
             actor_type=ActorType.ADMINISTRATOR,
             actor_user_id=actor_user_id,
             client_ip=client_ip,
-            details={"action": "printer_created", "printer_id": pid, "cups_queue": queue},
+            details={"action": "printer_created", "printer_id": pid, "queue_name": queue},
         )
         await self.session.commit()
         await self.session.refresh(row)
@@ -108,7 +108,7 @@ class PrinterAdminService:
         printer_id: str,
         *,
         name: str | None = None,
-        cups_queue: str | None = None,
+        queue_name: str | None = None,
         status: str | None = None,
         capabilities: dict | None = None,
         enabled: bool | None = None,
@@ -121,11 +121,11 @@ class PrinterAdminService:
             if not name:
                 raise validation_error([FieldError("name", "Name is required.")])
             row.name = name
-        if cups_queue is not None:
-            queue = cups_queue.strip()
+        if queue_name is not None:
+            queue = queue_name.strip()
             if not queue:
-                raise validation_error([FieldError("cups_queue", "CUPS queue name is required.")])
-            row.cups_queue = queue
+                raise validation_error([FieldError("queue_name", "Queue name is required.")])
+            row.queue_name = queue
         if status is not None:
             status = status.strip().lower()
             if status not in {"online", "offline", "disabled"}:
@@ -205,7 +205,7 @@ class PrinterAdminService:
         return {
             "printer_id": row.printer_id,
             "name": row.name,
-            "cups_queue": row.cups_queue,
+            "queue_name": row.queue_name,
             "status": row.status,
             "enabled": row.enabled,
             "capabilities": cfg.capabilities.model_dump(mode="json"),

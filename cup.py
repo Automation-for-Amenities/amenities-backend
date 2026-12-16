@@ -6,7 +6,7 @@ printers = conn.getPrinters()
 if not printers:
     raise RuntimeError("No printers available")
 
-printer_name = next(iter(printers.keys()))
+printer_name = "Kyocera"
 
 options = {
     "copies": "1",                    
@@ -16,7 +16,7 @@ options = {
     "prettyprint": "True",            
 }
 
-file_path = "./Taxation2.pdf"
+file_path = "Taxathon2.pdf"
 job_id = conn.printFile(printer_name, file_path, "My Print Job", options)
 
 print(f"Print job submitted, ID: {job_id}")
