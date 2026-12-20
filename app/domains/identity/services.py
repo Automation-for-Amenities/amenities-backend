@@ -62,18 +62,43 @@ class IdentityService:
         )
 
     async def register(self, data: dict[str, Any]) -> User:
-        existing = await self.session.scalar(
-            select(User).where(or_(User.email == data["email"], User.phone == data["phone"]))
-        )
+        roll_no = data.get("roll_no")
+        email = data.get("email")
+        phone = data.get("phone")
+
+        # Normalize
+        if roll_no is not None:
+            roll_no = roll_no.strip() or None
+        if email is not None:
+            email = email.strip().lower() or None
+        if phone is not None:
+            phone = phone.strip() or None
+
+        if not any((roll_no, email, phone)):
+            raise AppError(
+                422, "VALIDATION_ERROR",
+                "At least one of roll_no, email, or phone is required.",
+            )
+
+        conditions = []
+        if roll_no is not None:
+            conditions.append(User.roll_no == roll_no)
+        if email is not None:
+            conditions.append(User.email == email)
+        if phone is not None:
+            conditions.append(User.phone == phone)
+
+        existing = await self.session.scalar(select(User).where(or_(*conditions)))
         if existing:
-            raise AppError(409, "CONFLICT", "An account with this phone or email already exists.")
+            raise AppError(409, "CONFLICT", "An account with this roll_no, phone, or email already exists.")
 
         now = utcnow()
         user = User(
             id=uuid4(),
             full_name=data["full_name"],
-            phone=data["phone"],
-            email=data["email"],
+            roll_no=roll_no,
+            phone=phone,
+            email=email,
             password_hash=hash_password(data["password"]),
             role="account_holder",
             is_active=True,
@@ -87,16 +112,22 @@ class IdentityService:
             await self.session.refresh(user)
         except IntegrityError as exc:
             await self.session.rollback()
-            raise AppError(409, "CONFLICT", "An account with this phone or email already exists.") from exc
+            raise AppError(409, "CONFLICT", "An account with this roll_no, phone, or email already exists.") from exc
         return user
-
+   
     async def login(self, identifier: str, password: str) -> dict[str, Any]:
         normalized = identifier.strip()
         user = await self.session.scalar(
-            select(User).where(or_(User.email == normalized.lower(), User.phone == normalized))
+            select(User).where(
+                or_(
+                    User.email == normalized.lower(),
+                    User.phone == normalized,
+                    User.roll_no == normalized,
+                )
+            )
         )
         if user is None or not verify_password(password, user.password_hash):
-            raise AppError(401, "INVALID_CREDENTIALS", "Invalid email/phone or password.")
+            raise AppError(401, "INVALID_CREDENTIALS", "Invalid roll_no/email/phone or password.")
         if not user.is_active:
             raise AppError(403, "ACCOUNT_DISABLED", "This account has been disabled.")
 

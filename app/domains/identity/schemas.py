@@ -1,15 +1,24 @@
 import re
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 
 class RegisterIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     full_name: str = Field(min_length=2, max_length=100)
-    phone: str = Field(min_length=7, max_length=20)
-    email: EmailStr
-    password: str = Field(min_length=10, max_length=128)
+    roll_no: str | None = Field(default=None, min_length=1, max_length=10)
+    phone: str | None = Field(default=None, min_length=7, max_length=20)
+    email: EmailStr | None = None
+    password: str = Field(min_length=8, max_length=128)
 
     @field_validator("full_name")
     @classmethod
@@ -19,9 +28,21 @@ class RegisterIn(BaseModel):
             raise ValueError("Name cannot be empty.")
         return value
 
+    @field_validator("roll_no")
+    @classmethod
+    def normalize_roll_no(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Roll number cannot be empty when provided.")
+        return value
+
     @field_validator("phone")
     @classmethod
-    def validate_phone(cls, value: str) -> str:
+    def validate_phone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         value = re.sub(r"[\s-]", "", value)
         if not re.fullmatch(r"\+?\d{7,15}", value):
             raise ValueError("Enter a valid phone number.")
@@ -29,9 +50,18 @@ class RegisterIn(BaseModel):
 
     @field_validator("email")
     @classmethod
-    def normalize_email(cls, value: EmailStr) -> str:
+    def normalize_email(cls, value: EmailStr | None) -> str | None:
+        if value is None:
+            return None
         return str(value).strip().lower()
 
+    @model_validator(mode="after")
+    def require_at_least_one_identifier(self) -> "RegisterIn":
+        if not any((self.roll_no, self.phone, self.email)):
+            raise ValueError(
+                "At least one of roll_no, phone, or email is required."
+            )
+        return self
 
 class LoginIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
