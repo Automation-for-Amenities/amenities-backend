@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config_schema import ConfigProvider, SystemConfig
+from app.domains.administration.models import SystemConfigRow
 from app.domains.printing.printer_model import Printer
 
 
@@ -26,6 +27,9 @@ class DatabasePrinterConfigProvider:
     async def get(self) -> SystemConfig:
         cfg = (await self._base.get()).model_copy(deep=True)
         async with self._sessionmaker() as session:
+            saved = await session.get(SystemConfigRow, 1)
+            if saved:
+                cfg = SystemConfig.model_validate(saved.data)
             rows = list(await session.scalars(
                 select(Printer).where(Printer.enabled.is_(True)).order_by(Printer.name)
             ))

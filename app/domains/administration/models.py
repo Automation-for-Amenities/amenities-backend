@@ -18,3 +18,11 @@ class AuditLog(Base):  # FR-10, AC-7.3. Never stores file contents.
     order_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), index=True)
     details: Mapped[dict | None] = mapped_column(JSON)
     client_ip: Mapped[str | None] = mapped_column(String(45))
+
+
+class SystemConfigRow(Base):  # FR-8, AC-6.3: single row (id=1) holding admin-edited config
+    __tablename__ = "system_config"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    data: Mapped[dict] = mapped_column(JSON)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime)

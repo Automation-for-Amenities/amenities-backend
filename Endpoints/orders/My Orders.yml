@@ -5,11 +5,7 @@ info:
 
 http:
   method: GET
-  url: "{{API_V1}}/me/orders/:orderId"
-  params:
-    - name: orderId
-      value: 32103d5c-d637-45f3-b075-9cb4fdd45f7e
-      type: path
+  url: "{{API_V1}}/me/orders"
   auth: inherit
 
 settings:

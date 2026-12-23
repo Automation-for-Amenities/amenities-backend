@@ -25,7 +25,7 @@ http:
       {
         "printer_id": "Deskjet-4640",
         "name": "Deskjet-4640",
-        "cups_queue": "Office_LaserJet_1"
+        "queue_name": "DDDD"
       }
   auth: inherit
 

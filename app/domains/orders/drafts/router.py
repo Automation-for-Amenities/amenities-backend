@@ -77,6 +77,7 @@ async def create_draft(
         if principal and principal.role == ActorType.ACCOUNT_HOLDER
         else None
     )
+    print("Owner in create ",owner)
     draft, token = await service.create_draft(
         client_ip(request), body.default_settings if body else None, owner_user_id=owner
     )
@@ -230,6 +231,7 @@ async def submit(
         owner = principal.user_id
     elif draft.owner_user_id:
         owner = draft.owner_user_id
+        
     result = await service.submit(
         draft,
         contact=body.contact.model_dump() if body.contact else None,

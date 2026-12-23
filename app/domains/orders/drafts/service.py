@@ -615,6 +615,24 @@ class DraftService:
         cfg = self.config
         if isinstance(owner_user_id, str):
             owner_user_id = UUID(owner_user_id)
+        has_contact = bool(
+            contact
+            and (contact.get("full_name") or "").strip()
+            and (contact.get("phone") or "").strip()
+        )
+        if owner_user_id is None and not has_contact:
+            raise AppError(
+                422,
+                "VALIDATION_ERROR",
+                "Provide contact details or sign in to place an order.",
+                details=[
+                    {
+                        "field": "contact",
+                        "message": "Contact full name and phone are required for guest orders.",
+                    }
+                ],
+            )
+
         items = await self._items(draft)
         if not items:
             raise AppError(

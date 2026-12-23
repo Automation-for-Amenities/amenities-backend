@@ -416,6 +416,7 @@ class OrderService:
                 .limit(page_size)
             )
         )
+        print(orders)
         counts = await self._item_counts(orders)
         rows = [history_list_item(order, counts.get(order.id, 0)) for order in orders]
         return rows, _page_metadata(page, page_size, total)

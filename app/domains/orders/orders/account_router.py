@@ -37,9 +37,11 @@ async def list_my_orders(
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
 ):
+    # print(who)
     rows, meta = await svc.list_for_owner(
         who.user_id, status=status, page=page, page_size=page_size,
     )
+    print(rows, meta)
     return ok(request, {"orders": rows}, meta=meta)
 
 
