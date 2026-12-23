@@ -5,9 +5,9 @@ variables:
   - name: API_V1
     value: "{{BASE_URL}}/api/v1"
   - name: access_token
-    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZjI4MWVlNC03NDIyLTRhZjMtOWJmYy0yZWNhY2E1NTdlMTgiLCJyb2xlIjoiYWRtaW5pc3RyYXRvciIsInR2IjowLCJpYXQiOjE3OTc5NDI3NzcsImV4cCI6MTc5Nzk0NDU3NywidHlwZSI6ImFjY2VzcyJ9.1ggBUAS4X73AohQgHfOyOlKteMOlEgQ6RW82sWlnrYU
+    value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmZjI4MWVlNC03NDIyLTRhZjMtOWJmYy0yZWNhY2E1NTdlMTgiLCJyb2xlIjoiYWRtaW5pc3RyYXRvciIsInR2Ijo0LCJpYXQiOjE3OTgwNjQ1MzAsImV4cCI6MTc5ODA2NjMzMCwidHlwZSI6ImFjY2VzcyJ9.0KyTLzD0P_o_KK-pZUVtHfKNFDEEPp6TIVblqE7xvD0
   - name: refresh_token
-    value: EZPPEgTuqxKGT1KGjhHINNvAFCRGiG6O_AVsqaxNLB-0jr8lmZM9mFqoAcH3UpHr
+    value: _5Id9OB4of9f4BVSLRIn9ymy063nljcxDLS6pwppSUSsyDcHAIrUBvuFoAhchtQW
   - name: draft_id
     value: f06fd085-f202-445e-b317-a08fe93b49d5
   - name: draft_token

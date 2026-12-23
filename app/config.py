@@ -7,7 +7,6 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 
 
 class Settings(BaseSettings):
-
     # Application
     APP_NAME: str
     APP_ENV: str
@@ -40,7 +39,9 @@ class Settings(BaseSettings):
 
     # Orders (SEED values, see above)
     DEFAULT_RETENTION_HOURS: int
-    MAX_FILES_PER_ORDER: int  # TODO rename to MAX_FILES_PER_ORDER ("job" is deprecated, SRS 1.3)
+    MAX_FILES_PER_ORDER: (
+        int  # TODO rename to MAX_FILES_PER_ORDER ("job" is deprecated, SRS 1.3)
+    )
 
     # Server
     HOST: str
@@ -56,7 +57,10 @@ class Settings(BaseSettings):
     SOFFICE_PATH: str | None = None  # auto-detected from PATH when empty
     CONVERT_TIMEOUT_SECONDS: int = 60
     CONVERT_MAX_CONCURRENT: int = 2
-    CONVERT_TEMP_DIR: str | None = None  # default: <UPLOAD_DIRECTORY>/convert_tmp (snap LibreOffice can't use /tmp)
+    # default: <UPLOAD_DIRECTORY>/convert_tmp (snap LibreOffice can't use /tmp)
+    CONVERT_TEMP_DIR: str | None = None
+    CONVERT_MAX_INPUT_BYTES: int = 20 * 1024 * 1024
+    CONVERT_MAX_OUTPUT_BYTES: int = 100 * 1024 * 1024
 
     # Pickup-code / status-token lookup throttling (NFR-3, AC-7.1). 0 disables.
     LOOKUP_FAIL_LIMIT: int = 10
@@ -80,7 +84,7 @@ class Settings(BaseSettings):
             password=self.DB_PASSWORD,
             host=self.DB_HOST,
             port=self.DB_PORT,
-            database=self.DB_NAME
+            database=self.DB_NAME,
         ).render_as_string(hide_password=False)
 
     @property
@@ -103,7 +107,7 @@ class Settings(BaseSettings):
         env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
-        extra="ignore"
+        extra="ignore",
     )
 
 

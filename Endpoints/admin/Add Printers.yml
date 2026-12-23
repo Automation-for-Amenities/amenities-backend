@@ -12,7 +12,7 @@ http:
       // {
       //   "printer_id": "prn_001",
       //   "name": "Office LaserJet 1",
-      //   "cups_queue": "Office_LaserJet_1",
+      //   "queue_name": "Office_LaserJet_1",
       //   "status": "online",
       //   "capabilities": {
       //     "paper_sizes": ["A4", "A3"],
@@ -22,10 +22,24 @@ http:
       //   }
       // }
 
+      // {
+      //   "printer_id": "Deskjet-4640",
+      //   "name": "Deskjet-4640",
+      //   "queue_name": "DDDD"
+      // }
+
       {
-        "printer_id": "Deskjet-4640",
-        "name": "Deskjet-4640",
-        "queue_name": "DDDD"
+          "name": "Htttwerwewwrrff",
+          "queue_name": "fhieuierwerw",
+          "enabled": true,
+          "capabilities": {
+              "paper_sizes": [
+                  "A4"
+              ],
+              "colour": true,
+              "duplex": true,
+              "staple": true
+          }
       }
   auth: inherit
 

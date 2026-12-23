@@ -22,7 +22,7 @@ class UserUpdateIn(_Strict):
 
 
 class PasswordResetIn(_Strict):
-    password: str = Field(min_length=8, max_length=128)
+    password: str | None = Field(default=None, min_length=8, max_length=128)
 
 
 class RetentionExtendIn(_Strict):
