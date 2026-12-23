@@ -114,6 +114,12 @@ async def _amain() -> None:
 
 
 def main() -> None:
+    if sys.platform == "win32":
+        # psycopg async mode can't run on Windows' default ProactorEventLoop
+        if sys.version_info >= (3, 12):
+            asyncio.run(_amain(), loop_factory=asyncio.SelectorEventLoop)
+            return
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     asyncio.run(_amain())
 
 

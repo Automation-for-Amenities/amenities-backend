@@ -3,7 +3,7 @@ both modes with the same URL. Override the URL with:  alembic -x url=<sqlalchemy
 from logging.config import fileConfig
 
 from alembic import context
-from sqlalchemy import engine_from_config, pool
+from sqlalchemy import create_engine, engine_from_config, pool
 
 from app.infrastructure.database.base import Base, UTCDateTime
 
@@ -45,18 +45,14 @@ def run_migrations_offline() -> None:
     with context.begin_transaction():
         context.run_migrations()
 
-
 def run_migrations_online() -> None:
-    section = config.get_section(config.config_ini_section, {})
-    section["sqlalchemy.url"] = _url().replace("%", "%%")  # configparser treats % specially
-    engine = engine_from_config(section, prefix="sqlalchemy.", poolclass=pool.NullPool)
+    engine = create_engine(_url(), poolclass=pool.NullPool)
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata, compare_type=True,
                           render_item=render_item)
         with context.begin_transaction():
             context.run_migrations()
-
-
+            
 if context.is_offline_mode():
     run_migrations_offline()
 else:
