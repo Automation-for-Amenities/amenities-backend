@@ -11,7 +11,9 @@ from app.infrastructure.database.base import Base, UTCDateTime
 import app.domains.administration.models  # noqa: F401
 import app.domains.orders.drafts.models  # noqa: F401
 import app.domains.orders.orders.models  # noqa: F401
-# import app.domains.identity.models  # noqa: F401  <- uncomment once identity models exist on Base
+import app.domains.identity.models  # noqa: F401
+import app.domains.printing.models  # noqa: F401
+import app.domains.printing.printer_model  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

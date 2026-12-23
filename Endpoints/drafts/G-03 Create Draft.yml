@@ -1,0 +1,29 @@
+info:
+  name: G-03 Create Draft
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{API_V1}}/public/drafts"
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if(res.getStatus() == 201){
+          const data = res.getBody().data;
+          const draftToken = data.draft_token;
+          const draftId = data.draft_id;
+          
+          bru.setEnvVar("draft_id", draftId );
+          bru.setEnvVar("draft_token", draftToken);
+          
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

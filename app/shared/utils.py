@@ -3,19 +3,31 @@ import hmac
 import os
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
-# 31 unambiguous symbols (no 0/O/1/I/L). 12 symbols => 31^12 ≈ 2^59.4 (NFR-3, AC-7.1)
+# 31 unambiguous symbols (no 0/O/1/I/L). 6 symbols => 31^6 ≈ 2^29.7 (NFR-3, AC-7.1)
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
-CODE_LENGTH = 12
+CODE_LENGTH = 6
 
 
 def utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def new_id(prefix: str) -> str:
+    """Legacy prefixed string id (prefer new_uuid for table PKs)."""
     return f"{prefix}_{secrets.token_hex(8)}"
+
+
+def new_uuid() -> UUID:
+    """Primary key / FK value for all persisted entities."""
+    return uuid4()
+
+
+def parse_uuid(value: UUID | str) -> UUID:
+    """Coerce path/query/JWT string ids to UUID for ORM lookups."""
+    return value if isinstance(value, UUID) else UUID(str(value))
 
 
 def generate_token(nbytes: int = 32) -> str:
@@ -32,14 +44,14 @@ def verify_token(token: str, token_hash: str) -> bool:
 
 def generate_pickup_code() -> str:
     raw = "".join(secrets.choice(CODE_ALPHABET) for _ in range(CODE_LENGTH))
-    return "-".join(raw[i:i + 4] for i in range(0, CODE_LENGTH, 4))
+    return "-".join(raw[i:i + 3] for i in range(0, CODE_LENGTH, 3))
 
 
 def normalize_pickup_code(value: str) -> str | None:
     raw = re.sub(r"[\s-]", "", value).upper()
     if len(raw) != CODE_LENGTH or any(c not in CODE_ALPHABET for c in raw):
         return None
-    return "-".join(raw[i:i + 4] for i in range(0, CODE_LENGTH, 4))
+    return "-".join(raw[i:i + 3] for i in range(0, CODE_LENGTH, 3))
 
 
 def hash_pin(pin: str) -> str:

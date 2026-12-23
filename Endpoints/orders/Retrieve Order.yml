@@ -1,0 +1,29 @@
+info:
+  name: Retrieve Order
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{API_V1}}/public/orders/lookup"
+  headers:
+    - name: Retry-After
+      value: "30"
+      disabled: true
+    - name: X-RateLimit-Remaining
+      value: "10"
+      disabled: true
+  body:
+    type: json
+    data: |
+      {
+        "code" : "{{pickup_code}}"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

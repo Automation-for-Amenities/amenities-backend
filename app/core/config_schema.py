@@ -68,12 +68,32 @@ class PricingConfig(BaseModel):
     finishing_fees: dict[str, Decimal] = {"staple": Decimal("1.00")}  # per copy
 
 
+
+class PrinterCapabilities(BaseModel):
+    paper_sizes: list[str] = ["A4", "A5"]
+    colour: bool = True
+    duplex: bool = True
+    staple: bool = False
+
+
+class PrinterConfig(BaseModel):
+    """Configured local/LAN printer or virtual queue (S-06, FR-12.9)."""
+    printer_id: str
+    name: str
+    status: str = "online"  # online | offline | error
+    # OS-local spool/queue name on the print host; defaults to printer_id when unset.
+    queue_name: str | None = None
+    capabilities: PrinterCapabilities = PrinterCapabilities()
+
+
 class SystemConfig(BaseModel):
     retention: RetentionConfig = RetentionConfig()
     upload_limits: UploadLimits = UploadLimits()
     print_options: PrintOptions = PrintOptions()
     drafts: DraftConfig = DraftConfig()
     pricing: PricingConfig = PricingConfig()
+    # Catalog is admin-managed in DB (see printers table + admin CRUD). No hard-coded shops.
+    printers: list[PrinterConfig] = Field(default_factory=list)
 
 
 class ConfigProvider(Protocol):

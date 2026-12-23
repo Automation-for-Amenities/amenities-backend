@@ -1,0 +1,30 @@
+info:
+  name: Submit
+  type: http
+  seq: 6
+
+http:
+  method: POST
+  url: "{{API_V1}}/public/drafts/{{draft_id}}/submit"
+  body:
+    type: json
+    data: "{}"
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        if(res.getStatus() == 201){
+          const data = res.getBody().data;
+          const pickup_code = data.pickup_code;
+          
+          bru.setEnvVar("pickup_code", pickup_code );
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

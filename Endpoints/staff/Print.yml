@@ -1,0 +1,37 @@
+info:
+  name: Print
+  type: http
+  seq: 3
+
+http:
+  method: POST
+  url: "{{STAFF_URL}}/orders/:order_id/print"
+  headers:
+    - name: idempotency-key
+      value: "\t{{$guid}}"
+  params:
+    - name: order_id
+      value: fb30947e-10eb-4030-9966-7454484f19d0
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "item_ids": "all"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: before-request
+      code: |-
+        // if (!req.getHeader("idempotency-key")) {
+        //   req.setHeader("idempotency-key", bru.interpolate("{{$guid}}"));
+        // }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

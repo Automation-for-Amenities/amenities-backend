@@ -1,0 +1,37 @@
+opencollection: 1.0.0
+
+info:
+  name: Amenities Endpoints
+config:
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
+
+request:
+  scripts:
+    - type: before-request
+      code: |-
+        const accessToken = bru.getEnvVar("access_token");
+
+        if (accessToken) {
+            req.setHeader("Authorization", `Bearer ${accessToken}`);
+        }
+
+        const draft_token = bru.getEnvVar("draft_token");
+
+        if(draft_token){
+          req.setHeader("X-Draft-Token", draft_token);
+        }
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git

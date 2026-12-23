@@ -1,0 +1,22 @@
+info:
+  name: Lookup
+  type: http
+  seq: 1
+
+http:
+  method: POST
+  url: "{{STAFF_URL}}/orders/lookup"
+  body:
+    type: json
+    data: |-
+      {
+        "code":"KA8-TQS"
+      }  
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

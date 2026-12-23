@@ -26,6 +26,10 @@ class LocalFileStorage:
         """Filesystem path of a stored order file. Internal use only; never exposed to clients."""
         return self._path("orders", storage_id)
 
+    def staging_path(self, storage_id: str) -> Path:
+        """Filesystem path of a staged draft file. Internal use only."""
+        return self._path("staging", storage_id)
+
     async def save_staged(self, storage_id: str, data: bytes) -> None:
         def _write() -> None:
             final = self._path("staging", storage_id)

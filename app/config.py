@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     # Security
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
     ALGORITHM: str
 
     # API
@@ -39,7 +40,7 @@ class Settings(BaseSettings):
 
     # Orders (SEED values, see above)
     DEFAULT_RETENTION_HOURS: int
-    MAX_FILES_PER_JOB: int  # TODO rename to MAX_FILES_PER_ORDER ("job" is deprecated, SRS 1.3)
+    MAX_FILES_PER_ORDER: int  # TODO rename to MAX_FILES_PER_ORDER ("job" is deprecated, SRS 1.3)
 
     # Server
     HOST: str
@@ -60,6 +61,14 @@ class Settings(BaseSettings):
     # Pickup-code / status-token lookup throttling (NFR-3, AC-7.1). 0 disables.
     LOOKUP_FAIL_LIMIT: int = 10
     LOOKUP_FAIL_WINDOW_SECONDS: int = 60
+
+    # Print worker (separate process: python -m app.workers.print_worker)
+    PRINT_WORKER_POLL_SECONDS: float = 3.0
+    PRINT_WORKER_MAX_ATTEMPTS: int = 3
+    PRINT_WORKER_COMPLETE_ON_SUBMIT: bool = True
+    CUPS_SERVER: str | None = None  # None = local cupsd
+    # Print backend on the worker host: auto | cups | windows | none
+    PRINT_BACKEND: str = "auto"
 
     @property
     def DATABASE_URL(self) -> str:

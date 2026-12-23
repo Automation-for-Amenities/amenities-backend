@@ -56,9 +56,16 @@ class AuditAction(StrEnum):  # FR-10
     DRAFT_TOKEN_FAILED = "draft_token_failed"
     CODE_ACCESSED = "code_accessed"
     CODE_LOOKUP_FAILED = "code_lookup_failed"
+    CODE_REGENERATED = "code_regenerated"  # H-03 | FR-7, AC-5.3
+    CODE_REVOKED = "code_revoked"  # H-04 | FR-7, AC-5.3
     PAYMENT_RECORDED = "payment_recorded"
     STATUS_CHANGED = "status_changed"
     FILE_PRINTED = "file_printed"
+    PRINT_SUBMITTED = "print_submitted"  # S-07 | FR-3, FR-12.9
     FILE_DOWNLOADED = "file_downloaded"
     ORDER_DELETED = "order_deleted"
+    PRESET_CREATED = "preset_created"  # H-06 | FR-7, AC-5.4
+    PRESET_UPDATED = "preset_updated"  # H-07
+    PRESET_DELETED = "preset_deleted"  # H-08
+    PRESET_APPLIED = "preset_applied"  # H-09 | FR-12.4, AC-5.4
     ADMIN_ACTION = "admin_action"

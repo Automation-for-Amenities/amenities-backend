@@ -1,0 +1,39 @@
+info:
+  name: Refresh
+  type: http
+  seq: 5
+
+http:
+  method: POST
+  url: "{{API_V1}}/auth/refresh"
+  body:
+    type: json
+    data: |-
+      {
+        "refresh_token":  "{{refresh_token}}"
+      }
+  auth: inherit
+
+runtime:
+  scripts:
+    - type: after-response
+      code: |-
+        const response = res.getBody();
+
+        if (res.getStatus() === 200) {
+            const data = response.data;
+            const access_token = data.access_token;
+            const refresh_token = data.refresh_token;
+
+            bru.setEnvVar("access_token", access_token);
+            bru.setEnvVar("refresh_token", refresh_token);
+
+            console.log("Access token saved successfully");
+        }
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

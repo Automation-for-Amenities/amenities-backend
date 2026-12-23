@@ -1,0 +1,41 @@
+info:
+  name: Update Printers
+  type: http
+  seq: 4
+
+http:
+  method: DELETE
+  url: "{{ADMIN_URL}}/printers/:printerId"
+  params:
+    - name: printerId
+      value: prn_001
+      type: path
+  body:
+    type: json
+    data: |-
+      // {
+      //   "printer_id": "prn_001",
+      //   "name": "Office LaserJet 1",
+      //   "cups_queue": "Office_LaserJet_1",
+      //   "status": "online",
+      //   "capabilities": {
+      //     "paper_sizes": ["A4", "A3"],
+      //     "colour": true,
+      //     "duplex": true,
+      //     "staple": false
+      //   }
+      // }
+
+      {
+        "printer_id": "HP_LaserJet_M1536dnf_MFP_RAMKUMAR_s_MacBook_Air",
+        "name": "Office LaserJet 1",
+        "cups_queue": "Office_LaserJet_1"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

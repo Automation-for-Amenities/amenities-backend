@@ -1,0 +1,26 @@
+info:
+  name: Apply Presets
+  type: http
+  seq: 4
+
+http:
+  method: POST
+  url: "{{ME}}/drafts/{{draft_id}}/apply-preset"
+  body:
+    type: json
+    data: |-
+      {
+        "preset_id": "b485de6f-5dde-4719-b3e2-2aea37f5e96b",
+        "target_item_ids": [
+          "979b2257-e8f2-4457-8c00-90c7cbaf8785"
+        ],
+        "confirm_overwrite": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
